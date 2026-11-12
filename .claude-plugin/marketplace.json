@@ -1,6 +1,8 @@
 {
   "name": "getsoel",
-  "owner": { "name": "getsoel" },
+  "owner": {
+    "name": "getsoel"
+  },
   "metadata": {
     "description": "Agent skills from getsoel. Each skill follows the Agent Skills spec and also installs with `npx skills add getsoel/skills`."
   },
@@ -9,12 +11,16 @@
       "name": "context-index",
       "description": "Keep a repo's lazy-loaded CLAUDE.md + context/index.md knowledge anchored and honest: capture session learnings, refactor CLAUDE.md, audit documented footguns, with a bundled validator.",
       "version": "0.3.0",
-      "author": { "name": "getsoel" },
+      "author": {
+        "name": "getsoel"
+      },
       "license": "MIT",
       "repository": "https://github.com/getsoel/skills",
       "source": "./",
       "strict": false,
-      "skills": ["./skills/context-index"],
+      "skills": [
+        "./skills/context-index"
+      ],
       "hooks": {
         "PreToolUse": [
           {
@@ -39,6 +45,36 @@
           }
         ]
       }
+    },
+    {
+      "name": "soel-explore",
+      "description": "Think a change through before planning it: read the code first, then interview the user in rounds about the decisions only they can make, each with a recommended answer. Read-only.",
+      "version": "0.1.0",
+      "author": {
+        "name": "getsoel"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/getsoel/skills",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/soel-explore"
+      ]
+    },
+    {
+      "name": "soel-plan",
+      "description": "Turn an agreed change into a decision-complete implementation plan: grounded in the code, split into small testable units with exact files, interfaces, tests and verification. Plans only.",
+      "version": "0.1.0",
+      "author": {
+        "name": "getsoel"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/getsoel/skills",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/soel-plan"
+      ]
     }
   ]
 }

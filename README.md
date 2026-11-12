@@ -5,6 +5,8 @@ Agent skills from getsoel. Every skill follows the [Agent Skills spec](https://a
 | Skill | What it does |
 | --- | --- |
 | [`context-index`](skills/context-index/SKILL.md) | Keeps a repo's lazy-loaded `CLAUDE.md` + `context/index.md` knowledge anchored and honest. Captures session learnings, refactors a bloated `CLAUDE.md`, audits documented footguns, and validates the result with a bundled checker. |
+| [`soel-explore`](skills/soel-explore/SKILL.md) | Thinks a change through before planning it. Reads the code first, then interviews you in rounds about the decisions only you can make, each with a recommended answer, and plays back a shared understanding. Read-only. |
+| [`soel-plan`](skills/soel-plan/SKILL.md) | Turns an agreed change into a decision-complete implementation plan: small testable units with exact files, interfaces, tests and verification, checked against the requirements before anyone builds. Plans only. |
 
 ## Install
 
