@@ -17,6 +17,7 @@ Rules for picking what to keep from a session, where to put it, and what to drop
 - Generic best practices ("write tests", "handle errors")
 - Anything a linter, formatter, or type checker enforces
 - Style preferences with no functional consequence
+- A code-comment policy that conflicts with `soel-no-comments` (its rules are the default stance on comments: delete what the code can say, turn constraints into checks)
 - Content the codebase already makes obvious (imports, file layout, naming)
 - Incident retellings, rollout and fix logs, "previously it was" history - keep the rule the incident taught, drop the story (git keeps it)
 - A rule another doc already states - point to it (`references/formatting.md` -> "One home per fact")

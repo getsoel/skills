@@ -7,6 +7,7 @@ Agent skills from getsoel. Every skill follows the [Agent Skills spec](https://a
 | [`soel-context`](skills/soel-context/SKILL.md) | Keeps a repo's lazy-loaded `CLAUDE.md` + `context/index.md` knowledge anchored and honest. Captures session learnings, refactors a bloated `CLAUDE.md`, audits documented footguns, and validates the result with a bundled checker. |
 | [`soel-explore`](skills/soel-explore/SKILL.md) | Thinks a change through before planning it. Reads the code first, then interviews you in rounds about the decisions only you can make, each with a recommended answer, and plays back a shared understanding. Read-only. |
 | [`soel-plan`](skills/soel-plan/SKILL.md) | Turns an agreed change into a decision-complete implementation plan: small testable units with exact files, interfaces, tests and verification, checked against the requirements before anyone builds. Plans only. |
+| [`soel-no-comments`](skills/soel-no-comments/SKILL.md) | Strips comments from a change that the code should be saying instead, fixes the code each one covered for, and offers to turn "do not remove" warnings into checks. A fresh reviewer hunts; the agent judges and fixes. Adapted from [pstack](https://github.com/cursor/plugins/tree/main/pstack)'s `no-comments`. |
 
 ## Install
 
