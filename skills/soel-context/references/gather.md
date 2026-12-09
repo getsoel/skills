@@ -1,6 +1,6 @@
 # Gather: the extraction contract
 
-What `context-index gather` keeps, what it drops, and why. reflect reasons over the digest this produces; it never reads a transcript itself.
+What `soel-context gather` keeps, what it drops, and why. reflect reasons over the digest this produces; it never reads a transcript itself.
 
 ## Why the transcript and not the context window
 
@@ -53,13 +53,13 @@ Adjacency is what makes this safe. A re-recorded turn is immediately consecutive
 
 reflect's repetition gate needs to know whether a failure happened before, and one session cannot tell it. So `gather` normalizes each `ERR` row to a signature - paths, numbers, ids, tokens and quoted values replaced, stack framing skipped - and records which sessions produced it in a per-repo ledger.
 
-- **One ledger per repo, not per checkout.** It is keyed on the normalized `origin` remote and kept at `~/.claude/context-index/ledgers/<host-org-repo>.jsonl`, so side-by-side clones and worktrees share it - on one team's repo, a per-clone ledger saw 199 of 689 sessions. A repo with no `origin` falls back to `<git common dir>/context-index/friction.jsonl`. Never inside the work tree, so never committed.
+- **One ledger per repo, not per checkout.** It is keyed on the normalized `origin` remote and kept at `~/.claude/soel-context/ledgers/<host-org-repo>.jsonl`, so side-by-side clones and worktrees share it - on one team's repo, a per-clone ledger saw 199 of 689 sessions. A repo with no `origin` falls back to `<git common dir>/soel-context/friction.jsonl`. Never inside the work tree, so never committed.
 - **Repo problems only.** A user rejecting a tool call is a decision, and the agent harness's own preconditions (edit before read, a stale `old_string`) are not repo footguns - neither is recorded.
 - **Annotates the digest.** An `ERR` row whose signature appeared in earlier sessions reads `[seen in N earlier sessions]`. `--json` adds a `friction` array with each row's signature and count.
 - **Idempotent.** A signature is recorded once per session, so re-gathering never inflates a count.
 - **Signatures only.** It stores the normalized one-line signature, never the digest or the transcript.
 - `--backfill` seeds it from every past session of the repo - any clone or worktree, matched by the directory each session ran in - so the gate works from the first reflect. `--no-ledger` skips it.
-- **Pending source fixes.** `context-index ledger pending "<signature>" "<fix and owner>"` records a source fix that has not landed - a change request to another owner, or a machine fix not yet applied. Rows with that signature then read `[source fix pending: …]`, so a later pass re-raises the fix instead of adding a guard. `ledger resolve` clears it once it lands; `ledger list` shows what is outstanding.
+- **Pending source fixes.** `soel-context ledger pending "<signature>" "<fix and owner>"` records a source fix that has not landed - a change request to another owner, or a machine fix not yet applied. Rows with that signature then read `[source fix pending: …]`, so a later pass re-raises the fix instead of adding a guard. `ledger resolve` clears it once it lands; `ledger list` shows what is outstanding.
 
 User corrections are not signatured: their wording varies too much for a deterministic key. reflect checks those against existing docs and handoffs.
 

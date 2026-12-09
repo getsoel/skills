@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// context-index injection hook (PreToolUse: Edit|Write). Zero deps (Node stdlib only).
+// soel-context injection hook (PreToolUse: Edit|Write). Zero deps (Node stdlib only).
 //
 // When the agent edits a file matching an index entry's `paths:` glob, this surfaces that
 // topic doc's `## Inject` section (or its head, capped) as additionalContext - so the relevant
@@ -22,7 +22,7 @@ const MAX_DOCS = 4; // matched docs that get a full injected section
 const MAX_LINES = 40; // lines per section (dilution control - prefer a `## Inject` block)
 
 // Minimal glob -> RegExp (repo-relative path). Handles **, **/, *, ? - no brace expansion.
-// `*` stays within a segment; `**` crosses `/`. Mirrors globToRegExp in the context-index checker.
+// `*` stays within a segment; `**` crosses `/`. Mirrors globToRegExp in the soel-context checker.
 function globToRegExp(glob) {
   let out = "";
   for (let i = 0; i < glob.length; i++) {
@@ -45,7 +45,7 @@ function globToRegExp(glob) {
 }
 
 // Parse context/index.md entries, keeping only those with `; paths: ...` globs.
-// Mirrors parseIndexEntries in the context-index checker (the glob-bearing subset).
+// Mirrors parseIndexEntries in the soel-context checker (the glob-bearing subset).
 function pathScopedEntries(text) {
   const out = [];
   text.split("\n").forEach((line) => {
@@ -62,7 +62,7 @@ function pathScopedEntries(text) {
   return out;
 }
 
-// Sub-index paths an index lists (`context/<area>/index.md`). Mirrors isIndexPath in the context-index checker.
+// Sub-index paths an index lists (`context/<area>/index.md`). Mirrors isIndexPath in the soel-context checker.
 function subIndexPaths(text) {
   const out = [];
   for (const line of text.split("\n")) {
@@ -74,7 +74,7 @@ function subIndexPaths(text) {
 }
 
 // Path-scoped entries from context/index.md and every sub-index it lists, depth-first, each
-// index once - the same tree `context-index check` walks.
+// index once - the same tree `soel-context check` walks.
 function collectPathScopedEntries(projectDir) {
   const out = [];
   const seen = new Set();
@@ -140,7 +140,7 @@ function main() {
   if (!blocks.length) return;
 
   const overflow = matched.slice(MAX_DOCS).map((e) => e.path);
-  let ctx = `context-index: editing \`${rel}\` matches indexed guidance - apply before continuing:\n\n${blocks.join("\n\n")}`;
+  let ctx = `soel-context: editing \`${rel}\` matches indexed guidance - apply before continuing:\n\n${blocks.join("\n\n")}`;
   if (overflow.length) ctx += `\n\nAlso relevant: ${overflow.join(", ")}`;
 
   process.stdout.write(JSON.stringify({

@@ -7,14 +7,14 @@ Past ~20 root entries, split the index by area instead of growing one list - eve
 - Layout: move an area's docs into `context/<area>/`, list them in `context/<area>/index.md` (same bare-path + "Use when:" format), and replace their root entries with ONE entry for the sub-index whose trigger unions the area's routing keywords.
 - Only the root index loads eagerly. A sub-index is read when its root trigger fires, then its own triggers route to the doc - two hops, so keep each area coherent enough for one root trigger to name it.
 - Entry paths stay repo-relative (`context/<area>/<doc>.md`) at every level.
-- `context-index check` walks the tree: every sub-index gets the entry rules plus its own soft cap and overlap check, and a doc or sub-index that no reachable index lists is an orphan.
+- `soel-context check` walks the tree: every sub-index gets the entry rules plus its own soft cap and overlap check, and a doc or sub-index that no reachable index lists is an orphan.
 - Moving a doc changes its path: rewrite every reference (code comments, skills, CI, other docs) in the same change. The validator proves index entries resolve, not prose pointers.
 
 ## Scaffolding
 
-Create new topic docs by construction, not by hand - `context-index scaffold` generates the file skeleton AND the index entry together, so the wiring (bare path, "Use when:" trigger, no orphan, no dangling pointer) cannot drift.
+Create new topic docs by construction, not by hand - `soel-context scaffold` generates the file skeleton AND the index entry together, so the wiring (bare path, "Use when:" trigger, no orphan, no dangling pointer) cannot drift.
 
-- Run: `context-index scaffold <name> "<Use-when trigger>"` (`--target <path>` to target another repo, `--no-check` to skip the validator run).
+- Run: `soel-context scaffold <name> "<Use-when trigger>"` (`--target <path>` to target another repo, `--no-check` to skip the validator run).
 - It normalizes the name to the single-word/hyphenated form, refuses if the file or an index entry already exists, inserts the entry grouped with existing `context/` entries, then runs the validator.
 - Fill in the body after - never hand-edit `context/index.md` to add an entry the command would wire correctly.
 - In a nested corpus, pass `--in <area>` to create `context/<area>/<name>.md` and wire it into `context/<area>/index.md` instead of the root. The area index must already exist and be listed from a parent index.

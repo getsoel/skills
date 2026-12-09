@@ -1,8 +1,8 @@
 # Validation
 
-`context-index check` is the deterministic gate. Run it from the target repo and resolve every error before declaring done.
+`soel-context check` is the deterministic gate. Run it from the target repo and resolve every error before declaring done.
 
-- Run: `context-index check` (scans the current repo; `--target <path>` for another).
+- Run: `soel-context check` (scans the current repo; `--target <path>` for another).
 - Autofix the one mechanical violation with `--fix` (relocates a misplaced `@context/index.md` import to the last line). Em dashes and smart typography are house style, so punctuation is never rewritten.
 - Exit 0 = clean (warnings allowed); exit 1 = errors remain - keep fixing.
 - `--quiet` prints only errors (warnings are still counted) - use it when wiring the check into a commit hook or CI.
@@ -53,7 +53,7 @@ Drift - prose that fell out of step with the repo or with a sibling doc:
 
 ## verify
 
-`context-index verify` lists every `verify:` anchor; `--run` executes them and reports four outcomes (`references/anchored-claims.md`):
+`soel-context verify` lists every `verify:` anchor; `--run` executes them and reports four outcomes (`references/anchored-claims.md`):
 
 - Only read-only local pipelines run: each stage is `git grep`, `git ls-files`, `grep`, `ls`, `test`, `wc`, `sort`, `uniq`, `head`, `tail`, or `cut`, with no `;`, `&`, redirects, or substitutions. Anything else (`kubectl`, `curl`, `pnpm`, a script) is `unchecked` - run it by hand.
 - `conform` / `drift` need an expectation the runner can read after the command: "returns nothing", "finds nothing", "no hits" (empty output), or `(0)` (every count zero). A verify with no such words is `unchecked` after it runs - write the expectation in when the claim is a negative.

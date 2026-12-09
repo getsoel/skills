@@ -8,7 +8,7 @@
   },
   "plugins": [
     {
-      "name": "context-index",
+      "name": "soel-context",
       "description": "Keep a repo's lazy-loaded CLAUDE.md + context/index.md knowledge anchored and honest: capture session learnings, refactor CLAUDE.md, audit documented footguns, with a bundled validator.",
       "version": "0.3.0",
       "author": {
@@ -19,7 +19,7 @@
       "source": "./",
       "strict": false,
       "skills": [
-        "./skills/context-index"
+        "./skills/soel-context"
       ],
       "hooks": {
         "PreToolUse": [
@@ -28,7 +28,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/context-index/hooks/inject-context.mjs\""
+                "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/soel-context/hooks/inject-context.mjs\""
               }
             ]
           }
@@ -39,7 +39,7 @@
             "hooks": [
               {
                 "type": "command",
-                "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/context-index/hooks/check-doc-edit.mjs\""
+                "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/soel-context/hooks/check-doc-edit.mjs\""
               }
             ]
           }

@@ -4,7 +4,7 @@ Agent skills from getsoel. Every skill follows the [Agent Skills spec](https://a
 
 | Skill | What it does |
 | --- | --- |
-| [`context-index`](skills/context-index/SKILL.md) | Keeps a repo's lazy-loaded `CLAUDE.md` + `context/index.md` knowledge anchored and honest. Captures session learnings, refactors a bloated `CLAUDE.md`, audits documented footguns, and validates the result with a bundled checker. |
+| [`soel-context`](skills/soel-context/SKILL.md) | Keeps a repo's lazy-loaded `CLAUDE.md` + `context/index.md` knowledge anchored and honest. Captures session learnings, refactors a bloated `CLAUDE.md`, audits documented footguns, and validates the result with a bundled checker. |
 | [`soel-explore`](skills/soel-explore/SKILL.md) | Thinks a change through before planning it. Reads the code first, then interviews you in rounds about the decisions only you can make, each with a recommended answer, and plays back a shared understanding. Read-only. |
 | [`soel-plan`](skills/soel-plan/SKILL.md) | Turns an agreed change into a decision-complete implementation plan: small testable units with exact files, interfaces, tests and verification, checked against the requirements before anyone builds. Plans only. |
 
@@ -13,7 +13,7 @@ Agent skills from getsoel. Every skill follows the [Agent Skills spec](https://a
 ### Any agent
 
 ```bash
-npx skills add getsoel/skills --skill context-index
+npx skills add getsoel/skills --skill soel-context
 ```
 
 This installs into the current project (for example `.claude/skills/` or `.agents/skills/`). Commit the result so everyone who clones the repo gets the skill. Add `-g` to install for yourself across all projects instead.
@@ -22,10 +22,10 @@ This installs into the current project (for example `.claude/skills/` or `.agent
 
 ```
 /plugin marketplace add getsoel/skills
-/plugin install context-index@getsoel
+/plugin install soel-context@getsoel
 ```
 
-The plugin also wires the optional `inject-context` hook ([details](skills/context-index/hooks/README.md)).
+The plugin also wires the optional `inject-context` hook ([details](skills/soel-context/hooks/README.md)).
 
 To give everyone on a repo the plugin, commit this to its `.claude/settings.json`:
 
@@ -34,11 +34,11 @@ To give everyone on a repo the plugin, commit this to its `.claude/settings.json
   "extraKnownMarketplaces": {
     "getsoel": { "source": { "source": "github", "repo": "getsoel/skills" } }
   },
-  "enabledPlugins": { "context-index@getsoel": true }
+  "enabledPlugins": { "soel-context@getsoel": true }
 }
 ```
 
-## context-index
+## soel-context
 
 Three subcommands:
 
@@ -46,10 +46,10 @@ Three subcommands:
 - `setup`: refactor an existing `CLAUDE.md` into a minimal root, one eager index, and on-demand topic docs
 - `audit`: find documented footguns that should become code fixes or checks
 
-Every deterministic step runs through `skills/context-index/scripts/context-index.mjs`, a dependency-free Node script (Node 18+). You can run it yourself, for example in CI or a pre-commit hook:
+Every deterministic step runs through `skills/soel-context/scripts/soel-context.mjs`, a dependency-free Node script (Node 18+). You can run it yourself, for example in CI or a pre-commit hook:
 
 ```bash
-node .claude/skills/context-index/scripts/context-index.mjs check --quiet
+node .claude/skills/soel-context/scripts/soel-context.mjs check --quiet
 ```
 
 | Command | Does |
@@ -69,7 +69,7 @@ The checker's source lives in `src/` and is bundled into the skill with Bun.
 ```bash
 bun install
 bun test           # unit tests + the Agent Skills spec checks + bundle tests under Node
-bun run build      # rebuild skills/context-index/scripts/context-index.mjs
+bun run build      # rebuild skills/soel-context/scripts/soel-context.mjs
 bun run check      # typecheck, test, build, and fail if the committed bundle is stale
 ```
 

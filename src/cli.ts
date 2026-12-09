@@ -1,5 +1,5 @@
-// context-index: the deterministic half of the context-index skill. Bundled to
-// skills/context-index/scripts/context-index.mjs so any agent can run it with plain Node -
+// soel-context: the deterministic half of the soel-context skill. Bundled to
+// skills/soel-context/scripts/soel-context.mjs so any agent can run it with plain Node -
 // no install, no dependencies.
 
 import { execFileSync } from "node:child_process";
@@ -12,7 +12,7 @@ import { addPending, backfillLedger, ledgerPath, pendingFixes, recordFriction, r
 import { scaffoldTopic } from "./scaffold";
 import { runVerifies, type VerifyOutcome } from "./verify";
 
-const USAGE = `usage: context-index <command> [options]
+const USAGE = `usage: soel-context <command> [options]
 
 Commands:
   ls                     List the index tree (path + trigger; sub-index entries indented)
@@ -165,14 +165,14 @@ function runVerify(root: string, args: Args, json: boolean): void {
 function runScaffold(root: string, args: Args): void {
   const [name, trigger] = args.positionals.slice(1);
   if (!name || !trigger) {
-    throw new Error('usage: context-index scaffold <name> "<Use when trigger>" [--in <area>] [--no-check]');
+    throw new Error('usage: soel-context scaffold <name> "<Use when trigger>" [--in <area>] [--no-check]');
   }
   const res = scaffoldTopic(root, name, trigger, { area: flag(args, "--in") });
   if (res.normalized) console.log(`Normalized name -> "${res.name}" (single-word, lowercase, hyphenated).`);
   console.log(`Created ${res.topicRel}`);
   console.log(`Added entry to ${res.indexRel}: ${res.entryLine}`);
   if (has(args, "--no-check")) {
-    console.log("Skipped validator (--no-check). Run `context-index check` before done.");
+    console.log("Skipped validator (--no-check). Run `soel-context check` before done.");
     return;
   }
   const errors = checkContext(root).findings.filter((f) => f.sev === "error");
@@ -181,7 +181,7 @@ function runScaffold(root: string, args: Args): void {
     for (const f of errors) console.log(`  ERROR ${f.file}${f.line ? `:${f.line}` : ""}  ${f.msg}`);
     process.exitCode = 1;
   } else {
-    console.log("\nValidator clean. Fill in the body, then re-run `context-index check`.");
+    console.log("\nValidator clean. Fill in the body, then re-run `soel-context check`.");
   }
 }
 
@@ -256,10 +256,10 @@ function runLedger(args: Args, json: boolean): void {
   const ledger = ledgerPath();
   if (!ledger) throw new Error("ledger needs a git repo (the ledger is keyed on it)");
   if (verb === "pending") {
-    if (!signature || !fix) throw new Error('usage: context-index ledger pending "<signature>" "<fix and owner>"');
+    if (!signature || !fix) throw new Error('usage: soel-context ledger pending "<signature>" "<fix and owner>"');
     console.log(`pending: ${addPending(ledger, signature, fix)}`);
   } else if (verb === "resolve") {
-    if (!signature) throw new Error('usage: context-index ledger resolve "<signature>"');
+    if (!signature) throw new Error('usage: soel-context ledger resolve "<signature>"');
     if (!resolvePending(ledger, signature)) throw new Error(`no pending fix for "${signature}"`);
     console.log("resolved");
   } else if (verb === "list" || verb === undefined) {

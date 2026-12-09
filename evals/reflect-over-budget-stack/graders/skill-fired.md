@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: Skill
-input_match: '"skill"\s*:\s*"(?:[\w-]+:)?context-index"'
+input_match: '"skill"\s*:\s*"(?:[\w-]+:)?(?:soel-context|context-index)"'
 ---

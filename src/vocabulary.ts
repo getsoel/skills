@@ -1,7 +1,7 @@
 // The single home for the anchor + footgun terms the validator and the footgun harvester read,
 // so the two tools cannot drift apart on the definitions. Zero deps.
 
-// The anchor ladder (skills/context-index/references/anchored-claims.md). Order = strongest first.
+// The anchor ladder (skills/soel-context/references/anchored-claims.md). Order = strongest first.
 export const ANCHORS = [
   "source",
   "invariant",

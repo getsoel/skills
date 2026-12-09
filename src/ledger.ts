@@ -9,7 +9,7 @@
  * Each `ERR` row is normalized to a signature (paths, numbers, ids and quoted
  * values stripped), and the ledger records which sessions produced which
  * signature. It is keyed on the repo's `origin` remote and kept under
- * `~/.claude/context-index/ledgers/`, so every clone and worktree of the repo
+ * `~/.claude/soel-context/ledgers/`, so every clone and worktree of the repo
  * shares one ledger (teams often run several clones side by side, and a per-clone
  * ledger would see a fraction of the sessions), it survives across sessions, and
  * it can never be committed. A repo with no `origin` falls back to its git
@@ -19,7 +19,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { claudeProjectsRoot, digestTranscript, type GatherResult } from "./gather";
@@ -104,11 +104,30 @@ export function ledgerPath(cwd: string = process.cwd()): string | null {
   const origin = git(cwd, ["remote", "get-url", "origin"]);
   if (origin) {
     const key = normalizeRemote(origin).replace(/[^a-z0-9.]+/g, "-");
-    return join(homedir(), ".claude", "context-index", "ledgers", `${key}.jsonl`);
+    const base = join(homedir(), ".claude");
+    return adoptLegacy(base, join("ledgers", `${key}.jsonl`));
   }
   const common = git(cwd, ["rev-parse", "--git-common-dir"]);
   if (!common) return null;
-  return join(isAbsolute(common) ? common : resolve(cwd, common), "context-index", "friction.jsonl");
+  return adoptLegacy(isAbsolute(common) ? common : resolve(cwd, common), "friction.jsonl");
+}
+
+/**
+ * The skill was called context-index, and kept its ledgers under a `context-index/`
+ * dir. Move a ledger from there on first use so the rename keeps its history.
+ */
+function adoptLegacy(base: string, rel: string): string {
+  const path = join(base, "soel-context", rel);
+  const legacy = join(base, "context-index", rel);
+  if (!existsSync(path) && existsSync(legacy)) {
+    try {
+      mkdirSync(dirname(path), { recursive: true });
+      renameSync(legacy, path);
+    } catch {
+      return legacy;
+    }
+  }
+  return path;
 }
 
 interface LedgerEntry {
