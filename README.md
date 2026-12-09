@@ -8,6 +8,7 @@ Agent skills from getsoel. Every skill follows the [Agent Skills spec](https://a
 | [`soel-explore`](skills/soel-explore/SKILL.md) | Thinks a change through before planning it. Reads the code first, then interviews you in rounds about the decisions only you can make, each with a recommended answer, and plays back a shared understanding, then offers to record the domain terms it settled. Changes no code. |
 | [`soel-plan`](skills/soel-plan/SKILL.md) | Turns an agreed change into a decision-complete implementation plan: small testable units with exact files, interfaces, tests and verification, checked against the requirements before anyone builds. Plans only. |
 | [`soel-no-comments`](skills/soel-no-comments/SKILL.md) | Strips comments from a change that the code should be saying instead, fixes the code each one covered for, turns "do not remove" warnings into checks, and moves deliberate design choices into decision records. A fresh reviewer hunts; the agent judges and fixes. Adapted from [pstack](https://github.com/cursor/plugins/tree/main/pstack)'s `no-comments`. |
+| [`soel-ui-copy`](skills/soel-ui-copy/SKILL.md) | Rewrites the text an interface shows (labels, errors, empty states, dialogs, docs and marketing copy) so users know what happened and what to do next, without AI-sounding filler. Grounds every claim in the product, keeps one term per concept across screens, and moves tests and build checks along with the wording it changes. Adapted from [Impeccable](https://github.com/pbakaus/impeccable)'s `clarify`. |
 
 ## Install
 
