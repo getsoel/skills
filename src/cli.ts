@@ -28,10 +28,12 @@ Commands:
                          New topic doc + wired index entry [--in <area>] [--no-check]
   decision "<title>" "<Use when trigger>"
                          New numbered decision record in context/decisions/, wired into its index
-                         (the first one creates the index) [--in <area>] [--no-check]
+                         (the first one creates the index) [--slug <slug>] [--index-trigger "<trigger>"]
+                         [--in <area>] [--no-check]
   term "<Term>" "<definition>"
                          Add a term to context/glossary.md (the first one creates it)
-                         [--avoid "<a>,<b>"] synonyms not to use [--in <area>] [--no-check]
+                         [--avoid "<a>,<b>"] synonyms not to use [--trigger "<trigger>"] for a new glossary
+                         [--in <area>] [--no-check]
   footguns               Documented footguns to triage into fixes/checks [--limit N]
   gather                 Digest a Claude Code session transcript [--session <id>] [--limit N]
                          Records failure signatures in the repo's friction ledger [--no-ledger]; --backfill seeds it from past sessions
@@ -44,7 +46,7 @@ Options:
   --json                 Machine-readable output (ls, check, footguns, gather, ledger list)`;
 
 // Flags that consume the next argument. Everything else starting with -- is a boolean.
-const VALUE_FLAGS = new Set(["--target", "--ignore", "--in", "--limit", "--session", "--file", "--avoid"]);
+const VALUE_FLAGS = new Set(["--target", "--ignore", "--in", "--limit", "--session", "--file", "--avoid", "--trigger", "--slug", "--index-trigger"]);
 
 interface Args {
   positionals: string[];
@@ -199,9 +201,13 @@ function validateAfterWrite(root: string, args: Args, next: string): void {
 function runDecision(root: string, args: Args): void {
   const [title, trigger] = args.positionals.slice(1);
   if (!title || !trigger) {
-    throw new Error('usage: soel-context decision "<title>" "<Use when trigger>" [--in <area>] [--no-check]');
+    throw new Error('usage: soel-context decision "<title>" "<Use when trigger>" [--slug <slug>] [--index-trigger "<trigger>"] [--in <area>] [--no-check]');
   }
-  const res = scaffoldDecision(root, title, trigger, { area: flag(args, "--in") });
+  const res = scaffoldDecision(root, title, trigger, {
+    area: flag(args, "--in"),
+    slug: flag(args, "--slug"),
+    indexTrigger: flag(args, "--index-trigger"),
+  });
   if (res.createdIndex) console.log(`Created ${res.createdIndex} and listed it in its parent index`);
   console.log(`Created ${res.fileRel}`);
   console.log(`Added entry to ${res.indexRel}: ${res.entryLine}`);
@@ -211,9 +217,13 @@ function runDecision(root: string, args: Args): void {
 function runTerm(root: string, args: Args): void {
   const [term, definition] = args.positionals.slice(1);
   if (!term || !definition) {
-    throw new Error('usage: soel-context term "<Term>" "<definition>" [--avoid "<a>,<b>"] [--in <area>] [--no-check]');
+    throw new Error('usage: soel-context term "<Term>" "<definition>" [--avoid "<a>,<b>"] [--trigger "<trigger>"] [--in <area>] [--no-check]');
   }
-  const res = addTerm(root, term, definition, { area: flag(args, "--in"), avoid: list(args, "--avoid") });
+  const res = addTerm(root, term, definition, {
+    area: flag(args, "--in"),
+    avoid: list(args, "--avoid"),
+    trigger: flag(args, "--trigger"),
+  });
   console.log(`${res.created ? "Created" : "Updated"} ${res.glossaryRel}: added **${term.trim()}**`);
   validateAfterWrite(root, args, "Done.");
 }

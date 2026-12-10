@@ -52,6 +52,7 @@ Domain model (`references/glossary-and-decisions.md`):
 - A word a glossary lists under `_Avoid_:` used in the prose of a doc that glossary covers (the root glossary covers every doc; an area glossary covers its area). Code spans and fences are skipped; plurals match
 - A glossary definition over two sentences, or fenced code in a glossary
 - A decision record with no body
+- A doc's own "Use when:" line that differs from its index entry's trigger
 
 Drift - prose that fell out of step with the repo or with a sibling doc:
 

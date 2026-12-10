@@ -48,7 +48,7 @@
     },
     {
       "name": "soel-explore",
-      "description": "Think a change through before planning it: read the code first, then interview the user in rounds about the decisions only they can make, each with a recommended answer, then offer to record the terms and decisions it settled. Changes no code.",
+      "description": "Think a change through before planning it: read the code first, then interview the user in rounds about the decisions only they can make, each with a recommended answer, then offer to record the domain terms it settled. Changes no code.",
       "version": "0.1.0",
       "author": {
         "name": "getsoel"

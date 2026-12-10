@@ -495,9 +495,9 @@ function checkAvoidedTerms(root, glossaries, docs, add) {
     return;
   for (const file of docs) {
     const rel = relative2(root, file).split("\\").join("/");
-    if (basename(rel) === GLOSSARY_FILE)
-      continue;
     const applicable = rules.filter((r) => {
+      if (rel === r.glossary)
+        return false;
       const scope = dirname2(r.glossary);
       return scope === "context" || rel.startsWith(`${scope}/`);
     });
@@ -1170,6 +1170,24 @@ function checkTriggerDrift(root, entries, add) {
     }
   }
 }
+function checkTriggerCopies(root, entries, add) {
+  const norm = (t) => t.replace(/\s+/g, " ").trim().toLowerCase();
+  for (const e of entries) {
+    if (!e.path.startsWith("context/") || !e.trigger)
+      continue;
+    const f = join4(root, e.path);
+    if (!existsSync4(f))
+      continue;
+    const lines = readFileSync4(f, "utf8").split(`
+`);
+    const i = lines.findIndex((l) => /^use when:/i.test(l.trim()));
+    if (i === -1)
+      continue;
+    if (norm(lines[i].trim().replace(/^use when:\s*/i, "")) !== norm(e.trigger)) {
+      add(f, i + 1, "warn", `its "Use when:" line differs from its entry in ${e.index} (line ${e.line}) -> make them the same; the index entry is what routes`);
+    }
+  }
+}
 function checkDuplicates(root, contextDir, add) {
   const bodies = new Map;
   for (const rel of listContextFiles(root, contextDir)) {
@@ -1229,6 +1247,7 @@ function checkContext(root, opts = {}) {
       entryCount = tree.entries.length;
       indexCount = tree.indexes.length;
       checkTriggerDrift(root, tree.entries, add);
+      checkTriggerCopies(root, tree.entries, add);
       checkBroadTriggers(root, tree.entries, add);
     }
     checkDuplicates(root, contextDir, add);
@@ -1835,6 +1854,7 @@ import { join as join8 } from "node:path";
 function normalizeTopicName(raw) {
   return raw.replace(/\.md$/i, "").replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/[_\s]+/g, "-").toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
+var cleanTrigger = (raw) => (raw ?? "").replace(/^\s*use when:\s*/i, "").trim();
 var RESERVED = new Set(["index", "glossary", "decisions"]);
 var entryPath = (line) => {
   const m = line.match(/^\s*-\s+`?([\w./-]+\.md)`?/);
@@ -1858,6 +1878,21 @@ function insertEntry(indexLines, entryLine) {
     insertAt = imp > -1 ? imp + 1 : indexLines.length - 1;
   }
   indexLines.splice(insertAt + 1, 0, entryLine);
+}
+function writeLines(file, lines) {
+  writeFileSync2(file, lines.join(`
+`).replace(/\n*$/, `
+`));
+}
+function slugify(text, max = 50) {
+  let out = "";
+  for (const word of normalizeTopicName(text).split("-")) {
+    const next = out ? `${out}-${word}` : word;
+    if (next.length > max && out)
+      break;
+    out = next;
+  }
+  return out.slice(0, max);
 }
 function owningIndex(root, rawArea) {
   const area = (rawArea ?? "").replace(/^context\//, "").split("/").map(normalizeTopicName).filter(Boolean).join("/");
@@ -1906,18 +1941,17 @@ section, self-contained, under 200 lines. Delete this TODO when filled.
   const entryLine = `- \`${topicRel}\` - Use when: ${trigger}`;
   insertEntry(indexLines, entryLine);
   writeFileSync2(topicFile, skeleton);
-  writeFileSync2(indexFile, indexLines.join(`
-`));
+  writeLines(indexFile, indexLines);
   return { name, topicRel, indexRel, entryLine, normalized: name !== rawName.replace(/\.md$/i, "") };
 }
 var DEFAULT_DECISIONS_TRIGGER = "changing architecture, storage, integrations or module boundaries, or before reworking code that looks deliberately unusual";
 var DEFAULT_GLOSSARY_TRIGGER = "naming a domain concept in code, tests, an issue or a plan, or when a term in the request is ambiguous";
 function scaffoldDecision(root, rawTitle, rawTrigger, opts = {}) {
   const title = rawTitle.trim();
-  const slug = normalizeTopicName(title).slice(0, 60).replace(/-+$/, "");
+  const slug = opts.slug ? slugify(opts.slug, 80) : slugify(title);
   if (!slug)
     throw new Error(`title "${rawTitle}" has no alphanumeric words - name the decision`);
-  const trigger = rawTrigger.replace(/^\s*use when:\s*/i, "").trim();
+  const trigger = cleanTrigger(rawTrigger);
   if (!trigger)
     throw new Error('empty trigger - the index entry needs a concrete "Use when:" cue');
   const owner = owningIndex(root, opts.area);
@@ -1925,6 +1959,10 @@ function scaffoldDecision(root, rawTitle, rawTrigger, opts = {}) {
   const indexRel = `${dirRel}/index.md`;
   const indexFile = join8(root, indexRel);
   let createdIndex;
+  const indexTrigger = cleanTrigger(opts.indexTrigger) || DEFAULT_DECISIONS_TRIGGER;
+  if (opts.indexTrigger && existsSync8(indexFile)) {
+    throw new Error(`${indexRel} already exists - edit its entry's trigger in ${owner.indexRel} directly instead of passing --index-trigger`);
+  }
   if (!existsSync8(indexFile)) {
     const parent = readFileSync8(owner.indexFile, "utf8").split(`
 `);
@@ -1934,13 +1972,12 @@ function scaffoldDecision(root, rawTitle, rawTrigger, opts = {}) {
     mkdirSync2(join8(root, dirRel), { recursive: true });
     writeFileSync2(indexFile, `# Decisions
 
-Use when: ${DEFAULT_DECISIONS_TRIGGER}
+Use when: ${indexTrigger}
 
 Why the code is built the way it is. Read a record only when your task matches its "Use when". Each one passes three tests: hard to reverse, surprising without context, and a real trade-off.
 `);
-    insertEntry(parent, `- \`${indexRel}\` - Use when: ${DEFAULT_DECISIONS_TRIGGER}`);
-    writeFileSync2(owner.indexFile, parent.join(`
-`));
+    insertEntry(parent, `- \`${indexRel}\` - Use when: ${indexTrigger}`);
+    writeLines(owner.indexFile, parent);
     createdIndex = indexRel;
   }
   const fileRel = `${dirRel}/${nextDecisionNumber(join8(root, dirRel))}-${slug}.md`;
@@ -1948,14 +1985,13 @@ Why the code is built the way it is. Read a record only when your task matches i
 
 Use when: ${trigger}
 
-TODO: 1-3 sentences: the context, what was decided, and why. Add "## Considered options" only when a rejected alternative is worth remembering, and "## Consequences" only for effects a reader would not expect. Delete this TODO when filled.
+TODO: the context, what was decided, and why.
 `);
   const lines = readFileSync8(indexFile, "utf8").split(`
 `);
   const entryLine = `- \`${fileRel}\` - Use when: ${trigger}`;
   insertEntry(lines, entryLine);
-  writeFileSync2(indexFile, lines.join(`
-`));
+  writeLines(indexFile, lines);
   return { fileRel, indexRel, entryLine, createdIndex };
 }
 function addTerm(root, rawTerm, rawDefinition, opts = {}) {
@@ -1970,8 +2006,11 @@ function addTerm(root, rawTerm, rawDefinition, opts = {}) {
   const glossaryRel = `${owner.dirRel}/${GLOSSARY_FILE}`;
   const file = join8(root, glossaryRel);
   let created = false;
+  if (opts.trigger && existsSync8(file)) {
+    throw new Error(`${glossaryRel} already exists - edit its entry's trigger in ${owner.indexRel} directly instead of passing --trigger`);
+  }
   if (!existsSync8(file)) {
-    const trigger = owner.area ? DEFAULT_GLOSSARY_TRIGGER.replace("a domain concept", `a ${owner.area} concept`) : DEFAULT_GLOSSARY_TRIGGER;
+    const trigger = cleanTrigger(opts.trigger) || (owner.area ? DEFAULT_GLOSSARY_TRIGGER.replace("a domain concept", `a ${owner.area} concept`) : DEFAULT_GLOSSARY_TRIGGER);
     writeFileSync2(file, `# Glossary
 
 Use when: ${trigger}
@@ -1982,8 +2021,7 @@ What this project's domain words mean. Each term says what it IS in one or two s
 `);
     if (!parent.some((l) => entryPath(l) === glossaryRel)) {
       insertEntry(parent, `- \`${glossaryRel}\` - Use when: ${trigger}`);
-      writeFileSync2(owner.indexFile, parent.join(`
-`));
+      writeLines(owner.indexFile, parent);
     }
     created = true;
   }
@@ -2124,10 +2162,12 @@ Commands:
                          New topic doc + wired index entry [--in <area>] [--no-check]
   decision "<title>" "<Use when trigger>"
                          New numbered decision record in context/decisions/, wired into its index
-                         (the first one creates the index) [--in <area>] [--no-check]
+                         (the first one creates the index) [--slug <slug>] [--index-trigger "<trigger>"]
+                         [--in <area>] [--no-check]
   term "<Term>" "<definition>"
                          Add a term to context/glossary.md (the first one creates it)
-                         [--avoid "<a>,<b>"] synonyms not to use [--in <area>] [--no-check]
+                         [--avoid "<a>,<b>"] synonyms not to use [--trigger "<trigger>"] for a new glossary
+                         [--in <area>] [--no-check]
   footguns               Documented footguns to triage into fixes/checks [--limit N]
   gather                 Digest a Claude Code session transcript [--session <id>] [--limit N]
                          Records failure signatures in the repo's friction ledger [--no-ledger]; --backfill seeds it from past sessions
@@ -2138,7 +2178,7 @@ Commands:
 Options:
   --target <path>        Repo to operate on (default: the git toplevel of the cwd)
   --json                 Machine-readable output (ls, check, footguns, gather, ledger list)`;
-var VALUE_FLAGS = new Set(["--target", "--ignore", "--in", "--limit", "--session", "--file", "--avoid"]);
+var VALUE_FLAGS = new Set(["--target", "--ignore", "--in", "--limit", "--session", "--file", "--avoid", "--trigger", "--slug", "--index-trigger"]);
 function parseArgs(argv) {
   const positionals = [];
   const flags = new Map;
@@ -2281,9 +2321,13 @@ Validator clean. ${next}`);
 function runDecision(root, args) {
   const [title, trigger] = args.positionals.slice(1);
   if (!title || !trigger) {
-    throw new Error('usage: soel-context decision "<title>" "<Use when trigger>" [--in <area>] [--no-check]');
+    throw new Error('usage: soel-context decision "<title>" "<Use when trigger>" [--slug <slug>] [--index-trigger "<trigger>"] [--in <area>] [--no-check]');
   }
-  const res = scaffoldDecision(root, title, trigger, { area: flag(args, "--in") });
+  const res = scaffoldDecision(root, title, trigger, {
+    area: flag(args, "--in"),
+    slug: flag(args, "--slug"),
+    indexTrigger: flag(args, "--index-trigger")
+  });
   if (res.createdIndex)
     console.log(`Created ${res.createdIndex} and listed it in its parent index`);
   console.log(`Created ${res.fileRel}`);
@@ -2293,9 +2337,13 @@ function runDecision(root, args) {
 function runTerm(root, args) {
   const [term, definition] = args.positionals.slice(1);
   if (!term || !definition) {
-    throw new Error('usage: soel-context term "<Term>" "<definition>" [--avoid "<a>,<b>"] [--in <area>] [--no-check]');
+    throw new Error('usage: soel-context term "<Term>" "<definition>" [--avoid "<a>,<b>"] [--trigger "<trigger>"] [--in <area>] [--no-check]');
   }
-  const res = addTerm(root, term, definition, { area: flag(args, "--in"), avoid: list(args, "--avoid") });
+  const res = addTerm(root, term, definition, {
+    area: flag(args, "--in"),
+    avoid: list(args, "--avoid"),
+    trigger: flag(args, "--trigger")
+  });
   console.log(`${res.created ? "Created" : "Updated"} ${res.glossaryRel}: added **${term.trim()}**`);
   validateAfterWrite(root, args, "Done.");
 }

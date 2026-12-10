@@ -28,6 +28,8 @@ export function normalizeTopicName(raw: string): string {
     .replace(/^-|-$/g, "");
 }
 
+const cleanTrigger = (raw?: string): string => (raw ?? "").replace(/^\s*use when:\s*/i, "").trim();
+
 const RESERVED = new Set(["index", "glossary", "decisions"]);
 
 const entryPath = (line: string): string | null => {
@@ -52,6 +54,21 @@ function insertEntry(indexLines: string[], entryLine: string): void {
     insertAt = imp > -1 ? imp + 1 : indexLines.length - 1;
   }
   indexLines.splice(insertAt + 1, 0, entryLine);
+}
+
+function writeLines(file: string, lines: string[]): void {
+  writeFileSync(file, lines.join("\n").replace(/\n*$/, "\n"));
+}
+
+// A kebab-case slug of at most `max` chars, cut at a word boundary.
+function slugify(text: string, max = 50): string {
+  let out = "";
+  for (const word of normalizeTopicName(text).split("-")) {
+    const next = out ? `${out}-${word}` : word;
+    if (next.length > max && out) break;
+    out = next;
+  }
+  return out.slice(0, max);
 }
 
 export interface ScaffoldOptions {
@@ -124,7 +141,7 @@ section, self-contained, under 200 lines. Delete this TODO when filled.
   const entryLine = `- \`${topicRel}\` - Use when: ${trigger}`;
   insertEntry(indexLines, entryLine);
   writeFileSync(topicFile, skeleton);
-  writeFileSync(indexFile, indexLines.join("\n"));
+  writeLines(indexFile, indexLines);
 
   return { name, topicRel, indexRel, entryLine, normalized: name !== rawName.replace(/\.md$/i, "") };
 }
@@ -133,6 +150,13 @@ export const DEFAULT_DECISIONS_TRIGGER =
   "changing architecture, storage, integrations or module boundaries, or before reworking code that looks deliberately unusual";
 export const DEFAULT_GLOSSARY_TRIGGER =
   "naming a domain concept in code, tests, an issue or a plan, or when a term in the request is ambiguous";
+
+export interface DecisionOptions extends ScaffoldOptions {
+  /** File-name slug; defaults to the title's first words. */
+  slug?: string;
+  /** Trigger for the decisions index entry, used only when this call creates the index. */
+  indexTrigger?: string;
+}
 
 export interface DecisionResult {
   /** Repo-relative path of the new decision record. */
@@ -147,11 +171,11 @@ export interface DecisionResult {
 // Create `context/[<area>/]decisions/NNNN-<slug>.md` with the next number and wire it into the
 // decisions index. The first decision creates that index and lists it in the owning index, so
 // the directory exists only once there is something to record.
-export function scaffoldDecision(root: string, rawTitle: string, rawTrigger: string, opts: ScaffoldOptions = {}): DecisionResult {
+export function scaffoldDecision(root: string, rawTitle: string, rawTrigger: string, opts: DecisionOptions = {}): DecisionResult {
   const title = rawTitle.trim();
-  const slug = normalizeTopicName(title).slice(0, 60).replace(/-+$/, "");
+  const slug = opts.slug ? slugify(opts.slug, 80) : slugify(title);
   if (!slug) throw new Error(`title "${rawTitle}" has no alphanumeric words - name the decision`);
-  const trigger = rawTrigger.replace(/^\s*use when:\s*/i, "").trim();
+  const trigger = cleanTrigger(rawTrigger);
   if (!trigger) throw new Error("empty trigger - the index entry needs a concrete \"Use when:\" cue");
 
   const owner = owningIndex(root, opts.area);
@@ -160,6 +184,10 @@ export function scaffoldDecision(root: string, rawTitle: string, rawTrigger: str
   const indexFile = join(root, indexRel);
 
   let createdIndex: string | undefined;
+  const indexTrigger = cleanTrigger(opts.indexTrigger) || DEFAULT_DECISIONS_TRIGGER;
+  if (opts.indexTrigger && existsSync(indexFile)) {
+    throw new Error(`${indexRel} already exists - edit its entry's trigger in ${owner.indexRel} directly instead of passing --index-trigger`);
+  }
   if (!existsSync(indexFile)) {
     const parent = readFileSync(owner.indexFile, "utf8").split("\n");
     if (parent.some((l) => entryPath(l) === indexRel)) {
@@ -168,12 +196,12 @@ export function scaffoldDecision(root: string, rawTitle: string, rawTrigger: str
     mkdirSync(join(root, dirRel), { recursive: true });
     writeFileSync(indexFile, `# Decisions
 
-Use when: ${DEFAULT_DECISIONS_TRIGGER}
+Use when: ${indexTrigger}
 
 Why the code is built the way it is. Read a record only when your task matches its "Use when". Each one passes three tests: hard to reverse, surprising without context, and a real trade-off.
 `);
-    insertEntry(parent, `- \`${indexRel}\` - Use when: ${DEFAULT_DECISIONS_TRIGGER}`);
-    writeFileSync(owner.indexFile, parent.join("\n"));
+    insertEntry(parent, `- \`${indexRel}\` - Use when: ${indexTrigger}`);
+    writeLines(owner.indexFile, parent);
     createdIndex = indexRel;
   }
 
@@ -182,18 +210,20 @@ Why the code is built the way it is. Read a record only when your task matches i
 
 Use when: ${trigger}
 
-TODO: 1-3 sentences: the context, what was decided, and why. Add "## Considered options" only when a rejected alternative is worth remembering, and "## Consequences" only for effects a reader would not expect. Delete this TODO when filled.
+TODO: the context, what was decided, and why.
 `);
   const lines = readFileSync(indexFile, "utf8").split("\n");
   const entryLine = `- \`${fileRel}\` - Use when: ${trigger}`;
   insertEntry(lines, entryLine);
-  writeFileSync(indexFile, lines.join("\n"));
+  writeLines(indexFile, lines);
   return { fileRel, indexRel, entryLine, createdIndex };
 }
 
 export interface TermOptions extends ScaffoldOptions {
   /** Synonyms not to use for this term. */
   avoid?: string[];
+  /** Trigger for the glossary's index entry, used only when this call creates the glossary. */
+  trigger?: string;
 }
 
 export interface TermResult {
@@ -217,10 +247,13 @@ export function addTerm(root: string, rawTerm: string, rawDefinition: string, op
   const glossaryRel = `${owner.dirRel}/${GLOSSARY_FILE}`;
   const file = join(root, glossaryRel);
   let created = false;
+  if (opts.trigger && existsSync(file)) {
+    throw new Error(`${glossaryRel} already exists - edit its entry's trigger in ${owner.indexRel} directly instead of passing --trigger`);
+  }
   if (!existsSync(file)) {
-    const trigger = owner.area
+    const trigger = cleanTrigger(opts.trigger) || (owner.area
       ? DEFAULT_GLOSSARY_TRIGGER.replace("a domain concept", `a ${owner.area} concept`)
-      : DEFAULT_GLOSSARY_TRIGGER;
+      : DEFAULT_GLOSSARY_TRIGGER);
     writeFileSync(file, `# Glossary
 
 Use when: ${trigger}
@@ -230,7 +263,7 @@ What this project's domain words mean. Each term says what it IS in one or two s
     const parent = readFileSync(owner.indexFile, "utf8").split("\n");
     if (!parent.some((l) => entryPath(l) === glossaryRel)) {
       insertEntry(parent, `- \`${glossaryRel}\` - Use when: ${trigger}`);
-      writeFileSync(owner.indexFile, parent.join("\n"));
+      writeLines(owner.indexFile, parent);
     }
     created = true;
   }

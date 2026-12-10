@@ -146,3 +146,48 @@ test("an area glossary's avoided words apply only inside that area", () => {
   expect(flagged).toContain("context/billing/refunds.md");
   expect(flagged).not.toContain("CLAUDE.md");
 });
+
+test("--trigger and --index-trigger set the new entry's trigger, and are refused once the file exists", () => {
+  addTerm(root, "Order", "A request to buy items.", { trigger: "naming orders or carts" });
+  expect(read("context/index.md")).toContain("- `context/glossary.md` - Use when: naming orders or carts");
+  expect(read("context/glossary.md")).toContain("Use when: naming orders or carts");
+  expect(() => addTerm(root, "Cart", "Items not yet ordered.", { trigger: "x" })).toThrow(/already exists/);
+  scaffoldDecision(root, "Manual SQL", "writing queries", { indexTrigger: "choosing a database or query layer" });
+  expect(read("context/index.md")).toContain("- `context/decisions/index.md` - Use when: choosing a database or query layer");
+  expect(() => scaffoldDecision(root, "Other", "other", { indexTrigger: "x" })).toThrow(/already exists/);
+});
+
+test("decision slugs stop at a word boundary, and --slug overrides them", () => {
+  const long = scaffoldDecision(root, "Skills target the cross-agent Agent Skills spec, not Claude Code only", "adding frontmatter");
+  expect(long.fileRel).toBe("context/decisions/0001-skills-target-the-cross-agent-agent-skills-spec.md");
+  expect(scaffoldDecision(root, "Anything at all", "x things", { slug: "Cross Agent" }).fileRel).toBe("context/decisions/0002-cross-agent.md");
+});
+
+test("indexes keep a final newline after an entry is added", () => {
+  scaffoldDecision(root, "First", "first things");
+  addTerm(root, "Order", "A request to buy items.");
+  for (const rel of ["context/index.md", "context/decisions/index.md"]) expect(read(rel).endsWith("\n")).toBe(true);
+});
+
+test("two unfilled decision records raise no duplicate-sentence warning", () => {
+  scaffoldDecision(root, "First", "first things");
+  scaffoldDecision(root, "Second", "second things");
+  expect(findings("warn").filter((f) => f.msg.includes("same sentence as"))).toHaveLength(0);
+});
+
+test("a root glossary's avoided word is flagged inside an area glossary, but a glossary never flags itself", () => {
+  addTerm(root, "Customer", "A person or organization that places an order.", { avoid: ["client"] });
+  mkdirSync(join(root, "context", "billing"));
+  writeFileSync(join(root, "context", "billing", "index.md"), "# Billing\n");
+  writeFileSync(join(root, "context", "index.md"), `${read("context/index.md")}- \`context/billing/index.md\` - Use when: invoices, payments\n`);
+  addTerm(root, "Invoice", "A request for payment sent to a client.", { area: "billing" });
+  const flagged = findings("warn").filter((f) => f.msg.includes("_Avoid_")).map((f) => f.file);
+  expect(flagged).toEqual(["context/billing/glossary.md"]);
+});
+
+test("a doc whose own Use when line differs from its index entry is flagged", () => {
+  scaffoldTopic(root, "sandbox", "testing against the payment sandbox");
+  expect(findings("warn").some((f) => f.msg.includes("differs from its entry"))).toBe(false);
+  writeFileSync(join(root, "context", "sandbox.md"), "# Sandbox\n\nUse when: something else entirely\n\nBody about the payment sandbox.\n");
+  expect(findings("warn").some((f) => f.file === "context/sandbox.md" && f.msg.includes("differs from its entry"))).toBe(true);
+});

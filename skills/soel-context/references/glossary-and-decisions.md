@@ -24,7 +24,8 @@ The glossary says what the project's words mean. Decision records say why the co
         ├── glossary.md
         └── decisions/
 
-- Create both lazily: `soel-context term` creates the glossary with its first term, and `soel-context decision` creates `decisions/` with its first record. Both wire the index entry, so never hand-edit an index to add them.
+- Create both lazily: `soel-context term` creates the glossary with its first term, and `soel-context decision` creates `decisions/` with its first record. Both wire the index entry, so never add one by hand.
+- The first call writes a generic trigger for the new glossary or decisions index. Pass a specific one (`term --trigger`, `decision --index-trigger`), or edit the entry afterwards: editing an existing trigger by hand is fine. A doc's own "Use when:" line must match its entry; `check` warns when they differ.
 - Pass `--in <area>` for an area's own glossary or decisions. A root glossary's words apply everywhere; an area glossary's apply inside that area.
 
 ## The glossary
@@ -34,7 +35,7 @@ The glossary says what the project's words mean. Decision records say why the co
     _Avoid_: Purchase, transaction
 
 - Add terms with `soel-context term "<Term>" "<definition>" [--avoid "<a>,<b>"]`. It refuses a term already defined, or one the glossary lists as a word to avoid.
-- One or two sentences on what the term IS, not what it does or how it is built. No code, paths or implementation detail.
+- One or two sentences on what the term IS, not what it does or how it is built. No code or implementation detail; name a location only when the term means one.
 - Be opinionated: when several words name one concept, pick one and list the rest under `_Avoid_:`. `soel-context check` flags an avoided word in any doc the glossary covers.
 - Bold another term when a definition mentions it.
 - Only words specific to this project. General programming terms (timeout, retry, cache) never go in, however often the code uses them.
@@ -42,7 +43,7 @@ The glossary says what the project's words mean. Decision records say why the co
 
 ## Decision records
 
-Record a decision only when all three hold:
+Record a decision once the code that carries it exists: before that, the plan holds it, and a record written ahead of the build goes stale when the plan changes. Record it only when all three hold:
 
 1. **Hard to reverse** - changing your mind later costs real work.
 2. **Surprising without context** - a reader of the code would ask "why on earth this way?"
@@ -61,7 +62,8 @@ What qualifies:
 
 Shape:
 
-- Create with `soel-context decision "<title>" "<Use when trigger>"`. It takes the next number and wires the entry.
+- Create with `soel-context decision "<title>" "<Use when trigger>"`. It takes the next number and wires the entry; pass `--slug` for a short file name when the title is long.
+- When a rule in `CLAUDE.md` carried this reason inline, replace the reason with a pointer to the record, so the why has one home.
 - The body is 1-3 sentences: the context, what was decided, and why. Add `## Considered options` only when a rejected alternative is worth remembering, and `## Consequences` only for effects a reader would not expect.
 - Anchor any drift-prone fact in it (`references/anchored-claims.md`).
 

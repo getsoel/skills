@@ -652,6 +652,23 @@ function checkTriggerDrift(root: string, entries: IndexEntry[], add: AddFn): voi
   }
 }
 
+// A doc that restates its trigger in its own "Use when:" line must match the index entry: the
+// entry is what routes, and two copies drift apart.
+function checkTriggerCopies(root: string, entries: TreeEntry[], add: AddFn): void {
+  const norm = (t: string): string => t.replace(/\s+/g, " ").trim().toLowerCase();
+  for (const e of entries) {
+    if (!e.path.startsWith("context/") || !e.trigger) continue;
+    const f = join(root, e.path);
+    if (!existsSync(f)) continue;
+    const lines = readFileSync(f, "utf8").split("\n");
+    const i = lines.findIndex((l) => /^use when:/i.test(l.trim()));
+    if (i === -1) continue;
+    if (norm(lines[i].trim().replace(/^use when:\s*/i, "")) !== norm(e.trigger)) {
+      add(f, i + 1, "warn", `its "Use when:" line differs from its entry in ${e.index} (line ${e.line}) -> make them the same; the index entry is what routes`);
+    }
+  }
+}
+
 function checkDuplicates(root: string, contextDir: string, add: AddFn): void {
   const bodies = new Map<string, string[]>();
   for (const rel of listContextFiles(root, contextDir)) {
@@ -713,6 +730,7 @@ export function checkContext(root: string, opts: ContextOptions = {}): ContextRe
       entryCount = tree.entries.length;
       indexCount = tree.indexes.length;
       checkTriggerDrift(root, tree.entries, add);
+      checkTriggerCopies(root, tree.entries, add);
       checkBroadTriggers(root, tree.entries, add);
     }
     checkDuplicates(root, contextDir, add);

@@ -146,8 +146,8 @@ export function checkAvoidedTerms(root: string, glossaries: string[], docs: stri
   if (!rules.length) return;
   for (const file of docs) {
     const rel = relative(root, file).split("\\").join("/");
-    if (basename(rel) === GLOSSARY_FILE) continue;
     const applicable = rules.filter((r) => {
+      if (rel === r.glossary) return false;
       const scope = dirname(r.glossary);
       return scope === "context" || rel.startsWith(`${scope}/`);
     });

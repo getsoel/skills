@@ -1,6 +1,6 @@
 ---
 name: soel-explore
-description: Think a change through with the user before anything is planned or built - read the code first, then interview them in rounds about the decisions only they can make, each with a recommended answer, until you share an understanding worth planning from, then offer to record the terms and decisions it settled. Changes no code. Use when a request, ticket or idea leaves open what to build or why, when the user asks to explore, grill, interview or stress-test an idea, or before writing a plan for non-trivial work.
+description: Think a change through with the user before anything is planned or built - read the code first, then interview them in rounds about the decisions only they can make, each with a recommended answer, until you share an understanding worth planning from, then offer to record the domain terms it settled. Changes no code. Use when a request, ticket or idea leaves open what to build or why, when asked to explore, grill or stress-test an idea, or before planning non-trivial work.
 license: MIT
 metadata:
   author: getsoel
@@ -100,11 +100,10 @@ Out of scope is never empty: an unstated boundary is a silent disagreement.
 Ask for an explicit confirmation. "Sounds good" after a vague summary is not one; ask what they would change. When they confirm:
 
 1. Offer to save it (to a path they choose, or wherever the repo keeps such notes).
-2. Offer to record what the session settled, as one batch they approve item by item (a structured multi-select question where your agent has one, e.g. Claude Code's `AskUserQuestion`):
-   - Each domain term you agreed on, as a glossary entry: what it IS in one or two sentences, and the synonyms to avoid.
-   - Each decision that passes all three tests (hard to reverse, surprising without context, a real trade-off), as a decision record: the context, the choice and why, in 1-3 sentences. A decision that fails a test is not recorded; the plan carries it.
-
-   Write them with `soel-context term` and `soel-context decision` when the `soel-context` skill is installed. Skip this step when the repo keeps no glossary or decision records and has no `context/index.md`.
+2. Offer to record each domain term you agreed on, as a glossary entry: what it IS in one or two sentences, and the synonyms to avoid. Ask once, as one batch they approve item by item (a structured multi-select question where your agent has one, e.g. Claude Code's `AskUserQuestion`), and write the approved ones in this turn.
+   - **How:** with the `soel-context` skill's `term` command (load that skill for the checker's path). Without it, add each to `context/glossary.md` as `**Term**:`, the definition, then `_Avoid_: <synonyms>`, and list a new glossary in `context/index.md`.
+   - **No `context/index.md`:** don't create one. Say the repo has no glossary and leave the terms in the playback.
+   - **Decisions are not recorded here.** Nothing is built yet, so the plan carries them; a decision record is written once the code exists (`soel-context` reflect).
 3. Name the next step: writing a plan from this understanding (the `soel-plan` skill, if installed).
 4. Stop. Don't start planning or building in the same turn.
 
@@ -117,5 +116,5 @@ Ask for an explicit confirmation. "Sounds good" after a vague summary is not one
 | "I'll list all twelve questions now" | Ask the frontier only: decisions whose prerequisites are settled. |
 | "I'll ask which library to use" | A technical call. Decide from the code and state your reason. |
 | "They said 'sounds good', so we're done" | Approval covers only what you showed them. Play it back and ask for changes. |
-| "I'll record every decision we made" | Only ones that are hard to reverse, surprising and a real trade-off. The plan carries the rest. |
+| "I'll record the decisions we made" | Nothing is built yet. The plan carries them; record one once the code exists. |
 | "I'll start the plan while they read" | Stop after the playback. Planning is a separate step. |
