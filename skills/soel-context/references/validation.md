@@ -10,7 +10,7 @@
 - `--symbols` adds the dead-identifier check (below). It reads every tracked source file, so it is an audit aid, not a commit gate.
 - Exclude foreign instruction files (legacy/demo/vendored `CLAUDE.md` the repo doesn't own): add literal paths (no globs) to a `.contextignore` at the repo root, one per line - e.g. `_legacy`, `expo/sports`. A bare name matches that dir/file at any depth; a path with a `/` anchors to the root and skips it plus anything beneath. Use `--ignore <a,b>` for one-offs. Ignore only files you don't author - never to silence real violations in your own corpus.
 
-Scope: root `CLAUDE.md`, the index tree (`context/index.md` plus every `context/<area>/index.md` it lists), every `context/**/*.md`, colocated `**/CLAUDE.md`, and project skills under `.claude/skills/*/SKILL.md` and `.agents/skills/*/SKILL.md`, and Claude Code workflows under `.claude/workflows/`.
+Scope: root `CLAUDE.md`, the index tree (`context/index.md` plus every `context/<area>/index.md` and `decisions/index.md` it lists), every `context/**/*.md`, colocated `**/CLAUDE.md`, and project skills under `.claude/skills/*/SKILL.md` and `.agents/skills/*/SKILL.md`, and Claude Code workflows under `.claude/workflows/`.
 
 ## Errors
 
@@ -20,6 +20,8 @@ Scope: root `CLAUDE.md`, the index tree (`context/index.md` plus every `context/
 - Index entries missing a "Use when:" trigger or using an eager `@`
 - Missing `@context/index.md` import
 - Length over budget: lines (root 150, colocated 200, topic 200) or tokens (colocated ~5k, topic ~10k)
+- Glossary: a term defined twice, a term with no definition, a word avoided for one term that is itself another term
+- Decision records: a name that isn't `NNNN-kebab-slug.md`, or a number two records in one `decisions/` share
 
 ## Warnings (heuristic smells - review, don't blindly obey)
 
@@ -44,6 +46,13 @@ Hygiene:
 - Stale path-scoped glob (an entry's optional `; paths:` directory no longer exists)
 - Dated state claim with no nearby anchor
 - `## Commands` after `## Architecture`
+
+Domain model (`references/glossary-and-decisions.md`):
+
+- A word a glossary lists under `_Avoid_:` used in the prose of a doc that glossary covers (the root glossary covers every doc; an area glossary covers its area). Code spans and fences are skipped; plurals match
+- A glossary definition over two sentences, or fenced code in a glossary
+- A decision record with no body
+- A doc's own "Use when:" line that differs from its index entry's trigger
 
 Drift - prose that fell out of step with the repo or with a sibling doc:
 

@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "soel-context",
-      "description": "Keep a repo's lazy-loaded CLAUDE.md + context/index.md knowledge anchored and honest: capture session learnings, refactor CLAUDE.md, audit documented footguns, with a bundled validator.",
+      "description": "Keep a repo's lazy-loaded CLAUDE.md + context/index.md knowledge anchored and honest - topic docs, a glossary and decision records: capture session learnings, refactor CLAUDE.md, audit documented footguns, with a bundled validator.",
       "version": "0.3.0",
       "author": {
         "name": "getsoel"
@@ -48,7 +48,7 @@
     },
     {
       "name": "soel-explore",
-      "description": "Think a change through before planning it: read the code first, then interview the user in rounds about the decisions only they can make, each with a recommended answer. Read-only.",
+      "description": "Think a change through before planning it: read the code first, then interview the user in rounds about the decisions only they can make, each with a recommended answer, then offer to record the domain terms it settled. Changes no code.",
       "version": "0.1.0",
       "author": {
         "name": "getsoel"
@@ -78,7 +78,7 @@
     },
     {
       "name": "soel-no-comments",
-      "description": "Strip comments the code should be saying instead, fix the code each one covered for, and turn \"do not remove\" warnings into checks. A fresh reviewer hunts; the agent judges and fixes.",
+      "description": "Strip comments the code should be saying instead, fix the code each one covered for, and turn \"do not remove\" warnings into checks, and move deliberate design choices into decision records. A fresh reviewer hunts; the agent judges and fixes.",
       "version": "0.1.0",
       "author": {
         "name": "getsoel"

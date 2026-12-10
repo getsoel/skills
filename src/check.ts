@@ -5,6 +5,7 @@ import { isIndexPath, parseIndexEntries, type IndexEntry } from "./index-entry";
 import { ANCHOR_LABEL_RE } from "./vocabulary";
 import { checkCrossFileDuplicates, checkDeadPaths, checkDeadSymbols } from "./drift";
 import { loadIgnore, makeIsIgnored } from "./ignore";
+import { checkAvoidedTerms, checkDecisions, checkGlossary, domainFiles } from "./domain";
 
 export interface ContextFinding {
   file: string;
@@ -651,6 +652,23 @@ function checkTriggerDrift(root: string, entries: IndexEntry[], add: AddFn): voi
   }
 }
 
+// A doc that restates its trigger in its own "Use when:" line must match the index entry: the
+// entry is what routes, and two copies drift apart.
+function checkTriggerCopies(root: string, entries: TreeEntry[], add: AddFn): void {
+  const norm = (t: string): string => t.replace(/\s+/g, " ").trim().toLowerCase();
+  for (const e of entries) {
+    if (!e.path.startsWith("context/") || !e.trigger) continue;
+    const f = join(root, e.path);
+    if (!existsSync(f)) continue;
+    const lines = readFileSync(f, "utf8").split("\n");
+    const i = lines.findIndex((l) => /^use when:/i.test(l.trim()));
+    if (i === -1) continue;
+    if (norm(lines[i].trim().replace(/^use when:\s*/i, "")) !== norm(e.trigger)) {
+      add(f, i + 1, "warn", `its "Use when:" line differs from its entry in ${e.index} (line ${e.line}) -> make them the same; the index entry is what routes`);
+    }
+  }
+}
+
 function checkDuplicates(root: string, contextDir: string, add: AddFn): void {
   const bodies = new Map<string, string[]>();
   for (const rel of listContextFiles(root, contextDir)) {
@@ -712,9 +730,14 @@ export function checkContext(root: string, opts: ContextOptions = {}): ContextRe
       entryCount = tree.entries.length;
       indexCount = tree.indexes.length;
       checkTriggerDrift(root, tree.entries, add);
+      checkTriggerCopies(root, tree.entries, add);
       checkBroadTriggers(root, tree.entries, add);
     }
     checkDuplicates(root, contextDir, add);
+    const { glossaries, decisions } = domainFiles(listContextFiles(root, contextDir));
+    for (const rel of glossaries) checkGlossary(root, rel, add);
+    checkDecisions(root, decisions, add);
+    checkAvoidedTerms(root, glossaries, docs, add);
     const rootClaude = join(root, "CLAUDE.md");
     if (existsSync(rootClaude) && existsSync(indexFile)) {
       const t = approxTokens(rootClaude) + approxTokens(indexFile);

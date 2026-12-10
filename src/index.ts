@@ -2,6 +2,7 @@
 // `contractor context`). Agents use the bundled scripts/soel-context.mjs instead.
 export { main } from "./cli";
 export * from "./check";
+export * from "./domain";
 export * from "./drift";
 export * from "./verify";
 export * from "./footguns";

@@ -2,12 +2,12 @@
 
 // src/cli.ts
 import { execFileSync as execFileSync4 } from "node:child_process";
-import { existsSync as existsSync8, realpathSync } from "node:fs";
+import { existsSync as existsSync9, realpathSync } from "node:fs";
 import { resolve as resolve3 } from "node:path";
 
 // src/check.ts
-import { existsSync as existsSync3, readFileSync as readFileSync3, readdirSync, statSync as statSync2, writeFileSync } from "node:fs";
-import { basename, dirname as dirname2, join as join3, relative as relative2, resolve } from "node:path";
+import { existsSync as existsSync4, readFileSync as readFileSync4, readdirSync as readdirSync2, statSync as statSync2, writeFileSync } from "node:fs";
+import { basename as basename2, dirname as dirname3, join as join4, relative as relative3, resolve } from "node:path";
 
 // src/glob.ts
 function globStaticPrefix(glob) {
@@ -375,6 +375,168 @@ function makeIsIgnored(ignore) {
   };
 }
 
+// src/domain.ts
+import { existsSync as existsSync3, readFileSync as readFileSync3, readdirSync } from "node:fs";
+import { basename, dirname as dirname2, join as join3, relative as relative2 } from "node:path";
+var GLOSSARY_FILE = "glossary.md";
+var DECISIONS_DIR = "decisions";
+var DECISION_NAME = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
+var TERM_LINE = /^\*\*([^*]+)\*\*:\s*(.*)$/;
+var AVOID_LINE = /^_Avoid_:\s*(.*)$/i;
+function parseGlossary(text) {
+  const out = [];
+  let cur = null;
+  let inFence = false;
+  text.split(`
+`).forEach((raw, i) => {
+    const line = raw.trim();
+    const tok = line.slice(0, 3);
+    if (tok === "```" || tok === "~~~") {
+      inFence = !inFence;
+      cur = null;
+      return;
+    }
+    if (inFence)
+      return;
+    const t = line.match(TERM_LINE);
+    if (t) {
+      cur = { term: t[1].trim(), definition: t[2].trim(), avoid: [], line: i + 1 };
+      out.push(cur);
+      return;
+    }
+    if (!cur)
+      return;
+    if (line === "" || line.startsWith("#")) {
+      cur = null;
+      return;
+    }
+    const a = line.match(AVOID_LINE);
+    if (a) {
+      cur.avoid.push(...a[1].split(",").map((w) => w.trim().replace(/[.;]$/, "")).filter(Boolean));
+      return;
+    }
+    cur.definition = cur.definition ? `${cur.definition} ${line}` : line;
+  });
+  return out;
+}
+var sentenceCount = (text) => text.split(/(?<=[.!?])\s+(?=[A-Z*`(])/).filter((s) => s.trim()).length;
+function domainFiles(contextFiles) {
+  return {
+    glossaries: contextFiles.filter((rel) => basename(rel) === GLOSSARY_FILE),
+    decisions: contextFiles.filter((rel) => basename(dirname2(rel)) === DECISIONS_DIR && basename(rel) !== "index.md")
+  };
+}
+function checkGlossary(root, rel, add) {
+  const file = join3(root, rel);
+  const text = readFileSync3(file, "utf8");
+  const terms = parseGlossary(text);
+  const seen = new Map;
+  for (const t of terms) {
+    const key = t.term.toLowerCase();
+    const first = seen.get(key);
+    if (first !== undefined) {
+      add(file, t.line, "error", `term "${t.term}" is already defined at line ${first} -> keep one definition`);
+      continue;
+    }
+    seen.set(key, t.line);
+    if (!t.definition) {
+      add(file, t.line, "error", `term "${t.term}" has no definition -> one or two sentences on what it IS`);
+    } else if (sentenceCount(t.definition) > 2) {
+      add(file, t.line, "warn", `definition of "${t.term}" runs ${sentenceCount(t.definition)} sentences -> one or two on what it IS; behaviour and rules belong in code, a decision or a topic doc`);
+    }
+  }
+  const canonical = new Map(terms.map((t) => [t.term.toLowerCase(), t]));
+  for (const t of terms) {
+    for (const w of t.avoid) {
+      const clash = canonical.get(w.toLowerCase());
+      if (clash && clash !== t) {
+        add(file, t.line, "error", `"${w}" is avoided for "${t.term}" but is itself a term (line ${clash.line}) -> pick one meaning`);
+      }
+    }
+  }
+  if (/^\s*(```|~~~)/m.test(text)) {
+    add(file, 0, "warn", "fenced code in a glossary -> a glossary holds what words mean, not implementation; link to the source instead");
+  }
+}
+function checkDecisions(root, decisions, add) {
+  const byDir = new Map;
+  for (const rel of [...decisions].sort()) {
+    const file = join3(root, rel);
+    const m = basename(rel).match(DECISION_NAME);
+    if (!m) {
+      add(file, 0, "error", `decision record name "${basename(rel)}" -> name it NNNN-kebab-slug.md (e.g. 0003-postgres-for-orders.md); \`soel-context decision\` numbers it for you`);
+      continue;
+    }
+    const nums = byDir.get(dirname2(rel)) ?? new Map;
+    const prior = nums.get(m[1]);
+    if (prior)
+      add(file, 0, "error", `decision number ${m[1]} is also used by ${prior} -> give one of them the next free number`);
+    else
+      nums.set(m[1], rel);
+    byDir.set(dirname2(rel), nums);
+    const body = readFileSync3(file, "utf8").split(`
+`).filter((l) => !/^\s*#/.test(l) && !/^\s*use when:/i.test(l) && !/^\s*TODO:/.test(l)).join(" ").trim();
+    if (!body)
+      add(file, 0, "warn", "decision record has no body -> 1-3 sentences: the context, what was decided, and why");
+  }
+}
+var escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var prose = (line) => line.replace(/`[^`]*`/g, " ");
+function checkAvoidedTerms(root, glossaries, docs, add) {
+  const rules = [];
+  for (const rel of glossaries) {
+    for (const t of parseGlossary(readFileSync3(join3(root, rel), "utf8"))) {
+      for (const word of t.avoid) {
+        rules.push({ word, term: t.term, glossary: rel, re: new RegExp(`(?<![\\w-])${escapeRe(word)}(?:s|es)?(?![\\w-])`, "i") });
+      }
+    }
+  }
+  if (!rules.length)
+    return;
+  for (const file of docs) {
+    const rel = relative2(root, file).split("\\").join("/");
+    const applicable = rules.filter((r) => {
+      if (rel === r.glossary)
+        return false;
+      const scope = dirname2(r.glossary);
+      return scope === "context" || rel.startsWith(`${scope}/`);
+    });
+    if (!applicable.length)
+      continue;
+    const reported = new Set;
+    let inFence = false;
+    readFileSync3(file, "utf8").split(`
+`).forEach((line, i) => {
+      const tok = line.trimStart().slice(0, 3);
+      if (tok === "```" || tok === "~~~") {
+        inFence = !inFence;
+        return;
+      }
+      if (inFence)
+        return;
+      const p = prose(line);
+      for (const r of applicable) {
+        const key = `${r.glossary}:${r.word}`;
+        if (reported.has(key) || !r.re.test(p))
+          continue;
+        reported.add(key);
+        add(file, i + 1, "warn", `"${r.word}" is listed under _Avoid_ for **${r.term}** in ${r.glossary} -> say ${r.term}`);
+      }
+    });
+  }
+}
+function nextDecisionNumber(dir) {
+  let max = 0;
+  if (existsSync3(dir)) {
+    for (const name of readdirSync(dir)) {
+      const m = name.match(/^(\d{4})-/);
+      if (m)
+        max = Math.max(max, parseInt(m[1], 10));
+    }
+  }
+  return String(max + 1).padStart(4, "0");
+}
+
 // src/check.ts
 var PRUNE = new Set([
   "node_modules",
@@ -493,7 +655,7 @@ function segments2(line) {
   }
   return out;
 }
-var prose = (line) => segments2(line).filter((s) => !s.code).map((s) => s.text).join("");
+var prose2 = (line) => segments2(line).filter((s) => !s.code).map((s) => s.text).join("");
 function keywords(text) {
   const out = new Set;
   for (const w of text.toLowerCase().match(/[a-z0-9][a-z0-9_./+-]{2,}/g) ?? []) {
@@ -505,18 +667,18 @@ function keywords(text) {
 var tokensOf = (text) => Math.round(text.length / CHARS_PER_TOKEN);
 function approxTokens(file) {
   try {
-    return tokensOf(readFileSync3(file, "utf8"));
+    return tokensOf(readFileSync4(file, "utf8"));
   } catch {
     return 0;
   }
 }
 function classify(root, file) {
-  const rel = relative2(root, file);
-  const name = basename(file);
+  const rel = relative3(root, file);
+  const name = basename2(file);
   if (name === "index.md" && (rel.startsWith("context/") || rel.startsWith("context\\")))
     return "index";
   if (name === "CLAUDE.md")
-    return dirname2(rel) === "." ? "root" : "colocated";
+    return dirname3(rel) === "." ? "root" : "colocated";
   if (rel.startsWith("context/") || rel.startsWith("context\\"))
     return "topic";
   if (name === "CLAUDE.local.md")
@@ -526,15 +688,15 @@ function classify(root, file) {
 function walk(root, dir, acc, isIgnored, counts) {
   let entries;
   try {
-    entries = readdirSync(dir, { withFileTypes: true });
+    entries = readdirSync2(dir, { withFileTypes: true });
   } catch {
     return acc;
   }
   for (const e of entries) {
     if (e.name.startsWith(".") && e.name !== ".claude" && e.name !== ".github")
       continue;
-    const full = join3(dir, e.name);
-    const rel = relative2(root, full);
+    const full = join4(dir, e.name);
+    const rel = relative3(root, full);
     if (isIgnored(rel)) {
       if (e.isDirectory())
         counts.dirs++;
@@ -552,7 +714,7 @@ function walk(root, dir, acc, isIgnored, counts) {
   return acc;
 }
 function checkText(file, add) {
-  const lines = readFileSync3(file, "utf8").split(`
+  const lines = readFileSync4(file, "utf8").split(`
 `);
   let inFence = false;
   for (let n = 0;n < lines.length; n++) {
@@ -564,7 +726,7 @@ function checkText(file, add) {
     }
     if (inFence)
       continue;
-    const p = prose(line);
+    const p = prose2(line);
     for (const rule of DECORATIVE) {
       rule.re.lastIndex = 0;
       if (rule.re.test(p))
@@ -579,7 +741,7 @@ function checkLength(file, kind, add) {
   const b = BUDGET[kind];
   if (!b)
     return;
-  const n = readFileSync3(file, "utf8").split(`
+  const n = readFileSync4(file, "utf8").split(`
 `).length;
   if (n > b.err)
     add(file, n, "error", `${n} lines > ${b.err} budget for a ${kind} file -> extract content`);
@@ -598,7 +760,7 @@ function checkTokens(file, kind, add) {
     add(file, 0, "warn", `~${t} tokens > ${b.warn} (ideal) for a ${kind} file -> ${where}`);
 }
 function checkLongLines(file, add) {
-  const lines = readFileSync3(file, "utf8").split(`
+  const lines = readFileSync4(file, "utf8").split(`
 `);
   let inFence = false;
   let count = 0, longest = 0, first = 0;
@@ -623,9 +785,9 @@ function checkLongLines(file, add) {
   }
 }
 function checkStacks(root, colocated, add) {
-  const tokens = new Map(colocated.map((f) => [dirname2(relative2(root, f)), approxTokens(f)]));
+  const tokens = new Map(colocated.map((f) => [dirname3(relative3(root, f)), approxTokens(f)]));
   for (const file of colocated) {
-    let dir = dirname2(relative2(root, file));
+    let dir = dirname3(relative3(root, file));
     const stack = [];
     let total = 0;
     while (dir !== "." && dir !== "") {
@@ -634,7 +796,7 @@ function checkStacks(root, colocated, add) {
         stack.push(dir);
         total += t;
       }
-      dir = dirname2(dir);
+      dir = dirname3(dir);
     }
     if (stack.length > 1 && total > STACK_TOKEN_WARN) {
       add(file, 0, "warn", `loads with ${plural(stack.length - 1, "ancestor CLAUDE.md", "ancestor CLAUDE.md files")} (${stack.slice(1).join(", ")}) for ~${total} tokens > ${STACK_TOKEN_WARN} -> slim the stack; move detail into context/ docs rather than another nested CLAUDE.md`);
@@ -643,11 +805,11 @@ function checkStacks(root, colocated, add) {
 }
 var plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function checkReadAhead(file, add) {
-  readFileSync3(file, "utf8").split(`
+  readFileSync4(file, "utf8").split(`
 `).forEach((line, i) => {
     if (/^\s*-\s+/.test(line))
       return;
-    const m = prose(line).match(READ_AHEAD);
+    const m = prose2(line).match(READ_AHEAD);
     if (m) {
       add(file, i + 1, "warn", `directive tells the agent to read ahead ("${m[0]}") -> route only on a matching "Use when"; a doc read ahead loads on tasks that never needed it`);
     }
@@ -660,9 +822,9 @@ function checkBroadTriggers(root, entries, add) {
     const m = e.trigger.match(BROAD_TRIGGER);
     if (!m)
       continue;
-    const t = approxTokens(join3(root, e.path));
+    const t = approxTokens(join4(root, e.path));
     if (t > BROAD_DOC_TOKENS) {
-      add(join3(root, e.index), e.line, "warn", `broad trigger ("${m[0]}") routes a ~${t}-token doc onto nearly every task -> name the specific situations it serves, or move the always-needed lines into CLAUDE.md`);
+      add(join4(root, e.index), e.line, "warn", `broad trigger ("${m[0]}") routes a ~${t}-token doc onto nearly every task -> name the specific situations it serves, or move the always-needed lines into CLAUDE.md`);
     }
   }
 }
@@ -714,7 +876,7 @@ function workflowMetaField(src, key) {
 }
 function enabledPlugins(root) {
   try {
-    const s = JSON.parse(readFileSync3(join3(root, ".claude", "settings.json"), "utf8"));
+    const s = JSON.parse(readFileSync4(join4(root, ".claude", "settings.json"), "utf8"));
     return Object.entries(s.enabledPlugins ?? {}).filter(([, on]) => on === true).map(([name]) => name);
   } catch {
     return [];
@@ -726,18 +888,18 @@ function checkSkills(root, isIgnored, add) {
   for (const base of SKILL_DIRS) {
     let dirs;
     try {
-      dirs = readdirSync(join3(root, base), { withFileTypes: true });
+      dirs = readdirSync2(join4(root, base), { withFileTypes: true });
     } catch {
       continue;
     }
     for (const d of dirs) {
-      const rel = join3(base, d.name);
+      const rel = join4(base, d.name);
       if (!d.isDirectory() || isIgnored(rel))
         continue;
-      const file = join3(root, rel, "SKILL.md");
-      if (!existsSync3(file))
+      const file = join4(root, rel, "SKILL.md");
+      if (!existsSync4(file))
         continue;
-      const text = readFileSync3(file, "utf8");
+      const text = readFileSync4(file, "utf8");
       const desc = skillDescription(text);
       if (!firstDir)
         firstDir = file;
@@ -759,14 +921,14 @@ function checkSkills(root, isIgnored, add) {
   let workflows = 0;
   let files = [];
   try {
-    files = readdirSync(join3(root, WORKFLOW_DIR)).filter((f) => /\.m?js$/.test(f)).sort();
+    files = readdirSync2(join4(root, WORKFLOW_DIR)).filter((f) => /\.m?js$/.test(f)).sort();
   } catch {}
   for (const f of files) {
-    const rel = join3(WORKFLOW_DIR, f);
+    const rel = join4(WORKFLOW_DIR, f);
     if (isIgnored(rel))
       continue;
-    const file = join3(root, rel);
-    const src = readFileSync3(file, "utf8");
+    const file = join4(root, rel);
+    const src = readFileSync4(file, "utf8");
     const desc = workflowMetaField(src, "description");
     if (!desc)
       continue;
@@ -792,12 +954,12 @@ function checkSkills(root, isIgnored, add) {
 function checkRootImport(file, hasContextDir, add) {
   if (!hasContextDir)
     return;
-  if (!/^@context\/index\.md\s*$/m.test(readFileSync3(file, "utf8"))) {
+  if (!/^@context\/index\.md\s*$/m.test(readFileSync4(file, "utf8"))) {
     add(file, 0, "error", 'root CLAUDE.md must contain the line "@context/index.md"');
   }
 }
 function checkRootOrder(file, add, fix) {
-  const lines = readFileSync3(file, "utf8").split(`
+  const lines = readFileSync4(file, "utf8").split(`
 `);
   const headers = [];
   let inFence = false;
@@ -840,7 +1002,7 @@ function checkRootOrder(file, add, fix) {
 function checkNoFencedCode(file, kind, add) {
   if (kind !== "root" && kind !== "colocated" && kind !== "index")
     return;
-  const lines = readFileSync3(file, "utf8").split(`
+  const lines = readFileSync4(file, "utf8").split(`
 `);
   for (let n = 0;n < lines.length; n++) {
     const tok = lines[n].trimStart().slice(0, 3);
@@ -857,7 +1019,7 @@ function checkNoFencedCode(file, kind, add) {
 function checkStaleProse(file, kind, add) {
   if (kind !== "topic" && kind !== "root" && kind !== "colocated")
     return;
-  const lines = readFileSync3(file, "utf8").split(`
+  const lines = readFileSync4(file, "utf8").split(`
 `);
   let inFence = false;
   for (let n = 0;n < lines.length; n++) {
@@ -868,7 +1030,7 @@ function checkStaleProse(file, kind, add) {
     }
     if (inFence)
       continue;
-    const p = prose(lines[n]);
+    const p = prose2(lines[n]);
     const verb = p.match(STATE_VERB);
     const date = p.match(ISO_DATE);
     if (!verb || !date)
@@ -877,7 +1039,7 @@ function checkStaleProse(file, kind, add) {
     const hi = Math.min(lines.length - 1, n + ANCHOR_WINDOW);
     let anchored = false;
     for (let k = lo;k <= hi && !anchored; k++) {
-      if (ANCHOR_LABEL_RE.test(prose(lines[k])))
+      if (ANCHOR_LABEL_RE.test(prose2(lines[k])))
         anchored = true;
     }
     if (!anchored) {
@@ -892,10 +1054,10 @@ function walkIndexTree(root) {
   const visit = (rel, depth) => {
     seen.add(rel);
     tree.indexes.push(rel);
-    for (const e of parseIndexEntries(readFileSync3(join3(root, rel), "utf8"))) {
+    for (const e of parseIndexEntries(readFileSync4(join4(root, rel), "utf8"))) {
       const te = { ...e, index: rel, depth };
       tree.entries.push(te);
-      if (!isIndexPath(e.path) || !existsSync3(join3(root, e.path)))
+      if (!isIndexPath(e.path) || !existsSync4(join4(root, e.path)))
         continue;
       if (seen.has(e.path))
         tree.revisits.push(te);
@@ -903,26 +1065,26 @@ function walkIndexTree(root) {
         visit(e.path, depth + 1);
     }
   };
-  if (existsSync3(join3(root, ROOT_INDEX)))
+  if (existsSync4(join4(root, ROOT_INDEX)))
     visit(ROOT_INDEX, 0);
   return tree;
 }
 function listContextFiles(root, dir, acc = []) {
   let entries;
   try {
-    entries = readdirSync(dir, { withFileTypes: true });
+    entries = readdirSync2(dir, { withFileTypes: true });
   } catch {
     return acc;
   }
   for (const e of entries) {
     if (e.name.startsWith("."))
       continue;
-    const full = join3(dir, e.name);
+    const full = join4(dir, e.name);
     if (e.isDirectory()) {
       if (!PRUNE.has(e.name))
         listContextFiles(root, full, acc);
     } else if (e.isFile() && e.name.endsWith(".md")) {
-      acc.push(relative2(root, full).split("\\").join("/"));
+      acc.push(relative3(root, full).split("\\").join("/"));
     }
   }
   return acc;
@@ -931,30 +1093,30 @@ function checkIndexTree(root, contextDir, add) {
   const tree = walkIndexTree(root);
   const referenced = new Set([ROOT_INDEX]);
   for (const e of tree.entries) {
-    const indexFile = join3(root, e.index);
+    const indexFile = join4(root, e.index);
     if (e.eager)
       add(indexFile, e.line, "error", 'index entry uses eager "@" prefix -> use a bare path');
     if (e.path.startsWith("context/"))
       referenced.add(e.path);
     if (!e.hasUseWhen)
       add(indexFile, e.line, "error", `index entry "${e.path}" has no "Use when:" trigger`);
-    if (!existsSync3(join3(root, e.path))) {
+    if (!existsSync4(join4(root, e.path))) {
       const external = !e.path.startsWith("context/");
       add(indexFile, e.line, external ? "warn" : "error", `index points to missing file: ${e.path}${external ? " (external/managed? verify it resolves)" : ""}`);
     }
     for (const g of e.globs) {
       const prefix = globStaticPrefix(g);
-      if (prefix && !existsSync3(join3(root, prefix))) {
+      if (prefix && !existsSync4(join4(root, prefix))) {
         add(indexFile, e.line, "warn", `paths: glob \`${g}\` -> directory "${prefix}" doesn't exist (stale glob? dir renamed/removed)`);
       }
     }
   }
   for (const r of tree.revisits) {
-    add(join3(root, r.index), r.line, "warn", `index entry "${r.path}" points at an index already reached -> list each index from exactly one parent (a cycle or a second parent)`);
+    add(join4(root, r.index), r.line, "warn", `index entry "${r.path}" points at an index already reached -> list each index from exactly one parent (a cycle or a second parent)`);
   }
   for (const rel of tree.indexes) {
     const own = tree.entries.filter((e) => e.index === rel);
-    const file = join3(root, rel);
+    const file = join4(root, rel);
     if (own.length > INDEX_SOFT_MAX) {
       add(file, 0, "warn", rel === ROOT_INDEX ? `${own.length} index entries > ${INDEX_SOFT_MAX} soft cap -> the eager index is itself a context cost; split by area into context/<area>/index.md sub-indexes` : `${own.length} entries > ${INDEX_SOFT_MAX} soft cap for one index -> split this area further`);
     }
@@ -963,7 +1125,7 @@ function checkIndexTree(root, contextDir, add) {
   for (const rel of listContextFiles(root, contextDir)) {
     if (referenced.has(rel))
       continue;
-    add(join3(root, rel), 0, "error", isIndexPath(rel) ? "sub-index not referenced by any index reachable from context/index.md -> list it in a parent index or delete it (its docs never lazy-load)" : "topic doc not referenced by any index reachable from context/index.md -> add an entry or delete the file (orphans never lazy-load)");
+    add(join4(root, rel), 0, "error", isIndexPath(rel) ? "sub-index not referenced by any index reachable from context/index.md -> list it in a parent index or delete it (its docs never lazy-load)" : "topic doc not referenced by any index reachable from context/index.md -> add an entry or delete the file (orphans never lazy-load)");
   }
   return tree;
 }
@@ -994,17 +1156,35 @@ function checkTriggerDrift(root, entries, add) {
   for (const e of entries) {
     if (!e.path.startsWith("context/"))
       continue;
-    const f = join3(root, e.path);
-    if (!existsSync3(f))
+    const f = join4(root, e.path);
+    if (!existsSync4(f))
       continue;
     const kws = [...keywords(e.trigger)];
     if (kws.length < 3)
       continue;
-    const body = readFileSync3(f, "utf8").toLowerCase();
+    const body = readFileSync4(f, "utf8").toLowerCase();
     const missing = kws.filter((w) => !body.includes(w));
     const coverage = (kws.length - missing.length) / kws.length;
     if (coverage < 0.4) {
       add(f, 0, "warn", `only ${Math.round(coverage * 100)}% of trigger keywords appear in the doc (missing [${missing.slice(0, 6).join(", ")}]) -> trigger may be stale or the doc drifted`);
+    }
+  }
+}
+function checkTriggerCopies(root, entries, add) {
+  const norm = (t) => t.replace(/\s+/g, " ").trim().toLowerCase();
+  for (const e of entries) {
+    if (!e.path.startsWith("context/") || !e.trigger)
+      continue;
+    const f = join4(root, e.path);
+    if (!existsSync4(f))
+      continue;
+    const lines = readFileSync4(f, "utf8").split(`
+`);
+    const i = lines.findIndex((l) => /^use when:/i.test(l.trim()));
+    if (i === -1)
+      continue;
+    if (norm(lines[i].trim().replace(/^use when:\s*/i, "")) !== norm(e.trigger)) {
+      add(f, i + 1, "warn", `its "Use when:" line differs from its entry in ${e.index} (line ${e.line}) -> make them the same; the index entry is what routes`);
     }
   }
 }
@@ -1013,27 +1193,27 @@ function checkDuplicates(root, contextDir, add) {
   for (const rel of listContextFiles(root, contextDir)) {
     if (isIndexPath(rel))
       continue;
-    const norm = readFileSync3(join3(root, rel), "utf8").replace(/^#.*$/m, "").replace(/\s+/g, " ").trim();
+    const norm = readFileSync4(join4(root, rel), "utf8").replace(/^#.*$/m, "").replace(/\s+/g, " ").trim();
     const list = bodies.get(norm) ?? [];
     list.push(rel);
     bodies.set(norm, list);
   }
   for (const [, list] of bodies) {
     if (list.length > 1) {
-      add(join3(root, list[0]), 0, "error", `identical body to ${list.slice(1).join(", ")} -> merge into one and delete the rest`);
+      add(join4(root, list[0]), 0, "error", `identical body to ${list.slice(1).join(", ")} -> merge into one and delete the rest`);
     }
   }
 }
 function checkContext(root, opts = {}) {
   const findings = [];
   const add = (file, line, sev, msg) => {
-    findings.push({ file: relative2(root, file) || basename(file), line, sev, msg });
+    findings.push({ file: relative3(root, file) || basename2(file), line, sev, msg });
   };
   let fixed = 0;
   const isIgnored = makeIsIgnored(loadIgnore(root, opts.ignore));
   const ignored = { files: 0, dirs: 0 };
-  const contextDir = join3(root, "context");
-  const hasContextDir = existsSync3(contextDir) && statSync2(contextDir).isDirectory();
+  const contextDir = join4(root, "context");
+  const hasContextDir = existsSync4(contextDir) && statSync2(contextDir).isDirectory();
   const colocated = [];
   const docs = [];
   for (const file of walk(root, root, [], isIgnored, ignored)) {
@@ -1061,17 +1241,23 @@ function checkContext(root, opts = {}) {
   let entryCount = 0;
   let indexCount = 0;
   if (hasContextDir) {
-    const indexFile = join3(contextDir, "index.md");
-    if (existsSync3(indexFile)) {
+    const indexFile = join4(contextDir, "index.md");
+    if (existsSync4(indexFile)) {
       const tree = checkIndexTree(root, contextDir, add);
       entryCount = tree.entries.length;
       indexCount = tree.indexes.length;
       checkTriggerDrift(root, tree.entries, add);
+      checkTriggerCopies(root, tree.entries, add);
       checkBroadTriggers(root, tree.entries, add);
     }
     checkDuplicates(root, contextDir, add);
-    const rootClaude = join3(root, "CLAUDE.md");
-    if (existsSync3(rootClaude) && existsSync3(indexFile)) {
+    const { glossaries, decisions } = domainFiles(listContextFiles(root, contextDir));
+    for (const rel of glossaries)
+      checkGlossary(root, rel, add);
+    checkDecisions(root, decisions, add);
+    checkAvoidedTerms(root, glossaries, docs, add);
+    const rootClaude = join4(root, "CLAUDE.md");
+    if (existsSync4(rootClaude) && existsSync4(indexFile)) {
       const t = approxTokens(rootClaude) + approxTokens(indexFile);
       if (t > ALWAYS_LOADED_TOKEN_WARN) {
         add(rootClaude, 0, "warn", `always-loaded layer (root CLAUDE.md + index) ~${t} tokens > ${ALWAYS_LOADED_TOKEN_WARN} -> trim; every always-loaded token competes with task instructions`);
@@ -1084,7 +1270,7 @@ function checkContext(root, opts = {}) {
   checkCrossFileDuplicates(root, docs, add);
   if (opts.symbols)
     checkDeadSymbols(root, docs, add);
-  const only = opts.only?.length ? new Set(opts.only.map((f) => relative2(root, resolve(root, f)))) : null;
+  const only = opts.only?.length ? new Set(opts.only.map((f) => relative3(root, resolve(root, f)))) : null;
   const shown = only ? findings.filter((f) => only.has(f.file)) : findings;
   return { findings: shown, entries: entryCount, indexes: indexCount, fixed, ignored };
 }
@@ -1100,8 +1286,8 @@ function loadIndexTree(root) {
 }
 
 // src/footguns.ts
-import { existsSync as existsSync4, readdirSync as readdirSync2, readFileSync as readFileSync4, statSync as statSync3 } from "node:fs";
-import { join as join4, relative as relative3 } from "node:path";
+import { existsSync as existsSync5, readdirSync as readdirSync3, readFileSync as readFileSync5, statSync as statSync3 } from "node:fs";
+import { join as join5, relative as relative4 } from "node:path";
 var PRUNE2 = new Set([
   "node_modules",
   ".git",
@@ -1143,15 +1329,15 @@ var isScriptableProcedure = (line, bareLine) => commandSpans(line) >= 2 && ORDER
 function walk2(root, dir, acc, isIgnored) {
   let entries;
   try {
-    entries = readdirSync2(dir, { withFileTypes: true });
+    entries = readdirSync3(dir, { withFileTypes: true });
   } catch {
     return acc;
   }
   for (const e of entries) {
     if (e.name.startsWith(".") && e.name !== ".claude" && e.name !== ".github")
       continue;
-    const full = join4(dir, e.name);
-    const rel = relative3(root, full).split("\\").join("/");
+    const full = join5(dir, e.name);
+    const rel = relative4(root, full).split("\\").join("/");
     if (isIgnored(rel))
       continue;
     if (e.isDirectory()) {
@@ -1167,7 +1353,7 @@ function walk2(root, dir, acc, isIgnored) {
   return acc;
 }
 function scan(root, file) {
-  const lines = readFileSync4(file, "utf8").split(`
+  const lines = readFileSync5(file, "utf8").split(`
 `);
   const guardLines = [];
   lines.forEach((l, i) => {
@@ -1222,12 +1408,12 @@ function scan(root, file) {
     category: CAT[f.cat],
     section: f.section,
     text: f.text,
-    file: relative3(root, file).split("\\").join("/"),
+    file: relative4(root, file).split("\\").join("/"),
     line: line + 1
   }));
 }
 function findFootguns(root, opts = {}) {
-  if (!existsSync4(root) || !statSync3(root).isDirectory()) {
+  if (!existsSync5(root) || !statSync3(root).isDirectory()) {
     throw new Error(`not a directory: ${root}`);
   }
   const isIgnored = makeIsIgnored(loadIgnore(root, opts.ignore));
@@ -1251,23 +1437,23 @@ function findFootguns(root, opts = {}) {
 }
 
 // src/gather.ts
-import { existsSync as existsSync5, readdirSync as readdirSync3, readFileSync as readFileSync5, statSync as statSync4 } from "node:fs";
+import { existsSync as existsSync6, readdirSync as readdirSync4, readFileSync as readFileSync6, statSync as statSync4 } from "node:fs";
 import { homedir } from "node:os";
-import { join as join5 } from "node:path";
+import { join as join6 } from "node:path";
 function encodeProjectPath(absPath) {
   return absPath.replace(/[^a-zA-Z0-9]/g, "-");
 }
 function claudeProjectsRoot() {
-  return join5(homedir(), ".claude", "projects");
+  return join6(homedir(), ".claude", "projects");
 }
 function claudeProjectDir(absPath) {
-  return join5(claudeProjectsRoot(), encodeProjectPath(absPath));
+  return join6(claudeProjectsRoot(), encodeProjectPath(absPath));
 }
 function newestSession(cwd) {
   const dir = claudeProjectDir(cwd);
   let entries;
   try {
-    entries = readdirSync3(dir);
+    entries = readdirSync4(dir);
   } catch {
     return null;
   }
@@ -1275,7 +1461,7 @@ function newestSession(cwd) {
   for (const entry of entries) {
     if (!entry.endsWith(".jsonl"))
       continue;
-    const full = join5(dir, entry);
+    const full = join6(dir, entry);
     let mtime;
     try {
       mtime = statSync4(full).mtimeMs;
@@ -1369,19 +1555,19 @@ function resolveTranscript(opts = {}) {
   const explicit = opts.sessionId !== undefined;
   const sessionId = opts.sessionId ?? process.env.CLAUDE_CODE_SESSION_ID ?? null;
   if (sessionId) {
-    const direct = join5(claudeProjectDir(cwd), `${sessionId}.jsonl`);
-    if (existsSync5(direct))
+    const direct = join6(claudeProjectDir(cwd), `${sessionId}.jsonl`);
+    if (existsSync6(direct))
       return { transcript: direct, sessionId, missing: false };
     const root = claudeProjectsRoot();
     let dirs;
     try {
-      dirs = readdirSync3(root);
+      dirs = readdirSync4(root);
     } catch {
       dirs = [];
     }
     for (const dir of dirs) {
-      const candidate = join5(root, dir, `${sessionId}.jsonl`);
-      if (existsSync5(candidate))
+      const candidate = join6(root, dir, `${sessionId}.jsonl`);
+      if (existsSync6(candidate))
         return { transcript: candidate, sessionId, missing: false };
     }
     if (explicit)
@@ -1408,7 +1594,7 @@ function digestTranscript(transcript, sessionId, missing = false, limit) {
     return { transcript: null, sessionId, missing, rows: [], stats: empty };
   let raw;
   try {
-    raw = readFileSync5(transcript, "utf8");
+    raw = readFileSync6(transcript, "utf8");
   } catch {
     return { transcript, sessionId, missing, rows: [], stats: empty };
   }
@@ -1460,9 +1646,9 @@ function formatDigest(result, seen) {
 
 // src/ledger.ts
 import { execFileSync as execFileSync2 } from "node:child_process";
-import { appendFileSync, existsSync as existsSync6, mkdirSync, readFileSync as readFileSync6, readdirSync as readdirSync4, renameSync } from "node:fs";
+import { appendFileSync, existsSync as existsSync7, mkdirSync, readFileSync as readFileSync7, readdirSync as readdirSync5, renameSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { dirname as dirname3, isAbsolute, join as join6, resolve as resolve2 } from "node:path";
+import { dirname as dirname4, isAbsolute, join as join7, resolve as resolve2 } from "node:path";
 var ERROR_LINE = /\b(error|fatal|not found|no such|denied|blocked|timed out|cannot|can't|failed|traceback|refused|unauthori[sz]ed|forbidden|no matches|not allowed|invalid)\b/i;
 var FRAME_LINE = /^(#+ |traceback \(most recent call last\)|at |node:internal|file "|\^|throw )/i;
 var HARNESS_NOISE = /doesn't want to proceed with this tool use|tool use was rejected|<tool_use_error>(string to replace not found|file has not been read yet|file has been modified since read|found \d+ matches of the string)/i;
@@ -1492,8 +1678,8 @@ function ledgerPath(cwd = process.cwd()) {
   const origin = git(cwd, ["remote", "get-url", "origin"]);
   if (origin) {
     const key = normalizeRemote(origin).replace(/[^a-z0-9.]+/g, "-");
-    const base = join6(homedir2(), ".claude");
-    return adoptLegacy(base, join6("ledgers", `${key}.jsonl`));
+    const base = join7(homedir2(), ".claude");
+    return adoptLegacy(base, join7("ledgers", `${key}.jsonl`));
   }
   const common = git(cwd, ["rev-parse", "--git-common-dir"]);
   if (!common)
@@ -1501,11 +1687,11 @@ function ledgerPath(cwd = process.cwd()) {
   return adoptLegacy(isAbsolute(common) ? common : resolve2(cwd, common), "friction.jsonl");
 }
 function adoptLegacy(base, rel) {
-  const path = join6(base, "soel-context", rel);
-  const legacy = join6(base, "context-index", rel);
-  if (!existsSync6(path) && existsSync6(legacy)) {
+  const path = join7(base, "soel-context", rel);
+  const legacy = join7(base, "context-index", rel);
+  if (!existsSync7(path) && existsSync7(legacy)) {
     try {
-      mkdirSync(dirname3(path), { recursive: true });
+      mkdirSync(dirname4(path), { recursive: true });
       renameSync(legacy, path);
     } catch {
       return legacy;
@@ -1514,10 +1700,10 @@ function adoptLegacy(base, rel) {
   return path;
 }
 function readLedger(path) {
-  if (!existsSync6(path))
+  if (!existsSync7(path))
     return [];
   const out = [];
-  for (const raw of readFileSync6(path, "utf8").split(`
+  for (const raw of readFileSync7(path, "utf8").split(`
 `)) {
     if (!raw.trim())
       continue;
@@ -1534,9 +1720,9 @@ function signatureKey(text) {
 }
 function pendingFixes(path) {
   const out = new Map;
-  if (!existsSync6(path))
+  if (!existsSync7(path))
     return out;
-  for (const raw of readFileSync6(path, "utf8").split(`
+  for (const raw of readFileSync7(path, "utf8").split(`
 `)) {
     if (!raw.trim())
       continue;
@@ -1554,7 +1740,7 @@ function pendingFixes(path) {
   return out;
 }
 function appendLine(path, line) {
-  mkdirSync(dirname3(path), { recursive: true });
+  mkdirSync(dirname4(path), { recursive: true });
   appendFileSync(path, JSON.stringify(line) + `
 `);
 }
@@ -1603,7 +1789,7 @@ function recordFriction(result, path) {
   });
   if (fresh.length) {
     try {
-      mkdirSync(dirname3(path), { recursive: true });
+      mkdirSync(dirname4(path), { recursive: true });
       appendFileSync(path, fresh.map((e) => JSON.stringify(e)).join(`
 `) + `
 `);
@@ -1614,7 +1800,7 @@ function recordFriction(result, path) {
 function transcriptCwd(path) {
   let head;
   try {
-    head = readFileSync6(path, "utf8").slice(0, 64000);
+    head = readFileSync7(path, "utf8").slice(0, 64000);
   } catch {
     return null;
   }
@@ -1631,7 +1817,7 @@ function transcriptCwd(path) {
 function backfillLedger(path) {
   let dirs;
   try {
-    dirs = readdirSync4(claudeProjectsRoot());
+    dirs = readdirSync5(claudeProjectsRoot());
   } catch {
     return 0;
   }
@@ -1640,19 +1826,19 @@ function backfillLedger(path) {
   for (const dir of dirs.sort()) {
     let entries;
     try {
-      entries = readdirSync4(join6(claudeProjectsRoot(), dir));
+      entries = readdirSync5(join7(claudeProjectsRoot(), dir));
     } catch {
       continue;
     }
     for (const entry of entries.sort()) {
       if (!entry.endsWith(".jsonl"))
         continue;
-      const transcript = join6(claudeProjectsRoot(), dir, entry);
+      const transcript = join7(claudeProjectsRoot(), dir, entry);
       const cwd = transcriptCwd(transcript);
       if (!cwd)
         continue;
       if (!owner.has(cwd))
-        owner.set(cwd, existsSync6(cwd) ? ledgerPath(cwd) : null);
+        owner.set(cwd, existsSync7(cwd) ? ledgerPath(cwd) : null);
       if (owner.get(cwd) !== path)
         continue;
       recordFriction(digestTranscript(transcript, entry.slice(0, -".jsonl".length)), path);
@@ -1663,35 +1849,78 @@ function backfillLedger(path) {
 }
 
 // src/scaffold.ts
-import { existsSync as existsSync7, readFileSync as readFileSync7, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join7 } from "node:path";
+import { existsSync as existsSync8, mkdirSync as mkdirSync2, readFileSync as readFileSync8, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join8 } from "node:path";
 function normalizeTopicName(raw) {
   return raw.replace(/\.md$/i, "").replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/[_\s]+/g, "-").toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
+var cleanTrigger = (raw) => (raw ?? "").replace(/^\s*use when:\s*/i, "").trim();
+var RESERVED = new Set(["index", "glossary", "decisions"]);
 var entryPath = (line) => {
   const m = line.match(/^\s*-\s+`?([\w./-]+\.md)`?/);
   return m ? m[1] : null;
 };
+function insertEntry(indexLines, entryLine) {
+  let insertAt = -1;
+  let lastEntry = -1;
+  for (let i = 0;i < indexLines.length; i++) {
+    const p = entryPath(indexLines[i]);
+    if (!p)
+      continue;
+    lastEntry = i;
+    if (p.startsWith("context/"))
+      insertAt = i;
+  }
+  if (insertAt === -1)
+    insertAt = lastEntry;
+  if (insertAt === -1) {
+    const imp = indexLines.findIndex((l) => /^IMPORTANT:/.test(l.trimStart()));
+    insertAt = imp > -1 ? imp + 1 : indexLines.length - 1;
+  }
+  indexLines.splice(insertAt + 1, 0, entryLine);
+}
+function writeLines(file, lines) {
+  writeFileSync2(file, lines.join(`
+`).replace(/\n*$/, `
+`));
+}
+function slugify(text, max = 50) {
+  let out = "";
+  for (const word of normalizeTopicName(text).split("-")) {
+    const next = out ? `${out}-${word}` : word;
+    if (next.length > max && out)
+      break;
+    out = next;
+  }
+  return out.slice(0, max);
+}
+function owningIndex(root, rawArea) {
+  const area = (rawArea ?? "").replace(/^context\//, "").split("/").map(normalizeTopicName).filter(Boolean).join("/");
+  const dirRel = area ? `context/${area}` : "context";
+  const indexRel = `${dirRel}/index.md`;
+  const indexFile = join8(root, indexRel);
+  if (!existsSync8(indexFile)) {
+    throw new Error(area ? `no ${indexRel} under ${root} - create the area index and list it from a parent index first (scaffold adds INTO an existing index)` : `no context/index.md under ${root} - create it first with a "# Context index" title and an IMPORTANT directive line - e.g. "IMPORTANT: Read an entry only when your task matches its Use when. Don't read ahead." (scaffold adds entries INTO an existing index)`);
+  }
+  return { area, dirRel, indexRel, indexFile };
+}
 function scaffoldTopic(root, rawName, rawTrigger, opts = {}) {
   const name = normalizeTopicName(rawName);
   if (!name)
     throw new Error(`name "${rawName}" normalizes to empty - pick an alphanumeric topic name`);
+  if (RESERVED.has(name)) {
+    throw new Error(`"${name}" is reserved - use \`soel-context ${name === "glossary" ? "term" : name === "decisions" ? "decision" : "scaffold <another-name>"}\` instead`);
+  }
   const trigger = rawTrigger.replace(/^\s*use when:\s*/i, "").trim();
   if (!trigger)
     throw new Error('empty trigger - the index entry needs a concrete "Use when:" cue');
-  const area = (opts.area ?? "").replace(/^context\//, "").split("/").map(normalizeTopicName).filter(Boolean).join("/");
-  const dirRel = area ? `context/${area}` : "context";
-  const indexRel = `${dirRel}/index.md`;
-  const indexFile = join7(root, indexRel);
-  if (!existsSync7(indexFile)) {
-    throw new Error(area ? `no ${indexRel} under ${root} - create the area index and list it from a parent index first (scaffold adds INTO an existing index)` : `no context/index.md under ${root} - create it first with a "# Context index" title and an IMPORTANT directive line - e.g. "IMPORTANT: Read an entry only when your task matches its Use when. Don't read ahead." (scaffold adds entries INTO an existing index)`);
-  }
+  const { dirRel, indexRel, indexFile } = owningIndex(root, opts.area);
   const topicRel = `${dirRel}/${name}.md`;
-  const topicFile = join7(root, topicRel);
-  if (existsSync7(topicFile)) {
+  const topicFile = join8(root, topicRel);
+  if (existsSync8(topicFile)) {
     throw new Error(`${topicRel} already exists - edit it directly or pick another name`);
   }
-  const indexLines = readFileSync7(indexFile, "utf8").split(`
+  const indexLines = readFileSync8(indexFile, "utf8").split(`
 `);
   for (let i = 0;i < indexLines.length; i++) {
     if (entryPath(indexLines[i]) === topicRel) {
@@ -1710,33 +1939,117 @@ constraints, invariants, and "why" that aren't obvious from the code. Keep one c
 section, self-contained, under 200 lines. Delete this TODO when filled.
 `;
   const entryLine = `- \`${topicRel}\` - Use when: ${trigger}`;
-  let insertAt = -1;
-  let lastEntry = -1;
-  for (let i = 0;i < indexLines.length; i++) {
-    const p = entryPath(indexLines[i]);
-    if (!p)
-      continue;
-    lastEntry = i;
-    if (p.startsWith("context/"))
-      insertAt = i;
-  }
-  if (insertAt === -1)
-    insertAt = lastEntry;
-  if (insertAt === -1) {
-    const imp = indexLines.findIndex((l) => /^IMPORTANT:/.test(l.trimStart()));
-    insertAt = imp > -1 ? imp + 1 : indexLines.length - 1;
-  }
-  indexLines.splice(insertAt + 1, 0, entryLine);
+  insertEntry(indexLines, entryLine);
   writeFileSync2(topicFile, skeleton);
-  writeFileSync2(indexFile, indexLines.join(`
-`));
+  writeLines(indexFile, indexLines);
   return { name, topicRel, indexRel, entryLine, normalized: name !== rawName.replace(/\.md$/i, "") };
+}
+var DEFAULT_DECISIONS_TRIGGER = "changing architecture, storage, integrations or module boundaries, or before reworking code that looks deliberately unusual";
+var DEFAULT_GLOSSARY_TRIGGER = "naming a domain concept in code, tests, an issue or a plan, or when a term in the request is ambiguous";
+function scaffoldDecision(root, rawTitle, rawTrigger, opts = {}) {
+  const title = rawTitle.trim();
+  const slug = opts.slug ? slugify(opts.slug, 80) : slugify(title);
+  if (!slug)
+    throw new Error(`title "${rawTitle}" has no alphanumeric words - name the decision`);
+  const trigger = cleanTrigger(rawTrigger);
+  if (!trigger)
+    throw new Error('empty trigger - the index entry needs a concrete "Use when:" cue');
+  const owner = owningIndex(root, opts.area);
+  const dirRel = `${owner.dirRel}/${DECISIONS_DIR}`;
+  const indexRel = `${dirRel}/index.md`;
+  const indexFile = join8(root, indexRel);
+  let createdIndex;
+  const indexTrigger = cleanTrigger(opts.indexTrigger) || DEFAULT_DECISIONS_TRIGGER;
+  if (opts.indexTrigger && existsSync8(indexFile)) {
+    throw new Error(`${indexRel} already exists - edit its entry's trigger in ${owner.indexRel} directly instead of passing --index-trigger`);
+  }
+  if (!existsSync8(indexFile)) {
+    const parent = readFileSync8(owner.indexFile, "utf8").split(`
+`);
+    if (parent.some((l) => entryPath(l) === indexRel)) {
+      throw new Error(`${owner.indexRel} lists ${indexRel}, but the file is missing - restore it or remove the entry first`);
+    }
+    mkdirSync2(join8(root, dirRel), { recursive: true });
+    writeFileSync2(indexFile, `# Decisions
+
+Use when: ${indexTrigger}
+
+Why the code is built the way it is. Read a record only when your task matches its "Use when". Each one passes three tests: hard to reverse, surprising without context, and a real trade-off.
+`);
+    insertEntry(parent, `- \`${indexRel}\` - Use when: ${indexTrigger}`);
+    writeLines(owner.indexFile, parent);
+    createdIndex = indexRel;
+  }
+  const fileRel = `${dirRel}/${nextDecisionNumber(join8(root, dirRel))}-${slug}.md`;
+  writeFileSync2(join8(root, fileRel), `# ${title}
+
+Use when: ${trigger}
+
+TODO: the context, what was decided, and why.
+`);
+  const lines = readFileSync8(indexFile, "utf8").split(`
+`);
+  const entryLine = `- \`${fileRel}\` - Use when: ${trigger}`;
+  insertEntry(lines, entryLine);
+  writeLines(indexFile, lines);
+  return { fileRel, indexRel, entryLine, createdIndex };
+}
+function addTerm(root, rawTerm, rawDefinition, opts = {}) {
+  const term = rawTerm.trim().replace(/^\*+|\*+$/g, "").trim();
+  if (!term || term.includes("*"))
+    throw new Error(`term "${rawTerm}" is empty or contains "*"`);
+  const definition = rawDefinition.replace(/\s+/g, " ").trim();
+  if (!definition)
+    throw new Error("empty definition - say in one or two sentences what the term IS");
+  const avoid = (opts.avoid ?? []).map((w) => w.trim()).filter(Boolean);
+  const owner = owningIndex(root, opts.area);
+  const glossaryRel = `${owner.dirRel}/${GLOSSARY_FILE}`;
+  const file = join8(root, glossaryRel);
+  let created = false;
+  if (opts.trigger && existsSync8(file)) {
+    throw new Error(`${glossaryRel} already exists - edit its entry's trigger in ${owner.indexRel} directly instead of passing --trigger`);
+  }
+  if (!existsSync8(file)) {
+    const trigger = cleanTrigger(opts.trigger) || (owner.area ? DEFAULT_GLOSSARY_TRIGGER.replace("a domain concept", `a ${owner.area} concept`) : DEFAULT_GLOSSARY_TRIGGER);
+    writeFileSync2(file, `# Glossary
+
+Use when: ${trigger}
+
+What this project's domain words mean. Each term says what it IS in one or two sentences; the words under _Avoid_ are synonyms not to use for it.
+`);
+    const parent = readFileSync8(owner.indexFile, "utf8").split(`
+`);
+    if (!parent.some((l) => entryPath(l) === glossaryRel)) {
+      insertEntry(parent, `- \`${glossaryRel}\` - Use when: ${trigger}`);
+      writeLines(owner.indexFile, parent);
+    }
+    created = true;
+  }
+  const text = readFileSync8(file, "utf8");
+  const terms = parseGlossary(text);
+  const key = term.toLowerCase();
+  const existing = terms.find((t) => t.term.toLowerCase() === key);
+  if (existing)
+    throw new Error(`${glossaryRel} already defines "${existing.term}" (line ${existing.line}) - edit it directly`);
+  const avoidedBy = terms.find((t) => t.avoid.some((w) => w.toLowerCase() === key));
+  if (avoidedBy)
+    throw new Error(`${glossaryRel} lists "${term}" as a word to avoid for "${avoidedBy.term}" (line ${avoidedBy.line}) - use that term, or change it first`);
+  const clash = avoid.find((w) => terms.some((t) => t.term.toLowerCase() === w.toLowerCase()));
+  if (clash)
+    throw new Error(`"${clash}" is already a term in ${glossaryRel} - it can't also be a synonym to avoid`);
+  const entry = [`**${term}**:`, definition, ...avoid.length ? [`_Avoid_: ${avoid.join(", ")}`] : []].join(`
+`);
+  writeFileSync2(file, `${text.replace(/\s*$/, "")}
+
+${entry}
+`);
+  return { glossaryRel, created };
 }
 
 // src/verify.ts
 import { execFileSync as execFileSync3 } from "node:child_process";
-import { readFileSync as readFileSync8 } from "node:fs";
-import { relative as relative4 } from "node:path";
+import { readFileSync as readFileSync9 } from "node:fs";
+import { relative as relative5 } from "node:path";
 var ANCHOR = /verify:`?\s*`([^`]+)`([^`]{0,80})/g;
 var EMPTY = /\b(?:returns nothing|finds nothing|prints nothing|no hits|no matches?|is empty)\b/i;
 var ZERO = /^\s*(?:\(0\)|->\s*0\b|=\s*0\b|returns 0\b|prints 0\b)/i;
@@ -1762,13 +2075,13 @@ function refuseReason(command) {
 function runVerifies(root, files, opts = {}) {
   const out = [];
   for (const file of files) {
-    const lines = readFileSync8(file, "utf8").split(`
+    const lines = readFileSync9(file, "utf8").split(`
 `);
     lines.forEach((text, i) => {
       for (const m of text.matchAll(ANCHOR)) {
         const command = m[1].trim();
         const expect = expectation(m[2] ?? "");
-        const base = { file: relative4(root, file), line: i + 1, command, expect };
+        const base = { file: relative5(root, file), line: i + 1, command, expect };
         const refused = refuseReason(command);
         if (refused) {
           out.push({ ...base, outcome: "unchecked", detail: refused });
@@ -1847,6 +2160,14 @@ Commands:
                          reports conform / drift / broken / unchecked (exit 1 on drift or broken)
   scaffold <name> "<Use when trigger>"
                          New topic doc + wired index entry [--in <area>] [--no-check]
+  decision "<title>" "<Use when trigger>"
+                         New numbered decision record in context/decisions/, wired into its index
+                         (the first one creates the index) [--slug <slug>] [--index-trigger "<trigger>"]
+                         [--in <area>] [--no-check]
+  term "<Term>" "<definition>"
+                         Add a term to context/glossary.md (the first one creates it)
+                         [--avoid "<a>,<b>"] synonyms not to use [--trigger "<trigger>"] for a new glossary
+                         [--in <area>] [--no-check]
   footguns               Documented footguns to triage into fixes/checks [--limit N]
   gather                 Digest a Claude Code session transcript [--session <id>] [--limit N]
                          Records failure signatures in the repo's friction ledger [--no-ledger]; --backfill seeds it from past sessions
@@ -1857,7 +2178,7 @@ Commands:
 Options:
   --target <path>        Repo to operate on (default: the git toplevel of the cwd)
   --json                 Machine-readable output (ls, check, footguns, gather, ledger list)`;
-var VALUE_FLAGS = new Set(["--target", "--ignore", "--in", "--limit", "--session", "--file"]);
+var VALUE_FLAGS = new Set(["--target", "--ignore", "--in", "--limit", "--session", "--file", "--avoid", "--trigger", "--slug", "--index-trigger"]);
 function parseArgs(argv) {
   const positionals = [];
   const flags = new Map;
@@ -1894,7 +2215,7 @@ function resolveRoot(target) {
       stdio: ["ignore", "pipe", "ignore"]
     }).trim() || start;
   } catch {}
-  return existsSync8(root) ? realpathSync(root) : root;
+  return existsSync9(root) ? realpathSync(root) : root;
 }
 var plural2 = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function runLs(root, json) {
@@ -1978,6 +2299,9 @@ function runScaffold(root, args) {
     console.log(`Normalized name -> "${res.name}" (single-word, lowercase, hyphenated).`);
   console.log(`Created ${res.topicRel}`);
   console.log(`Added entry to ${res.indexRel}: ${res.entryLine}`);
+  validateAfterWrite(root, args, "Fill in the body, then re-run `soel-context check`.");
+}
+function validateAfterWrite(root, args, next) {
   if (has(args, "--no-check")) {
     console.log("Skipped validator (--no-check). Run `soel-context check` before done.");
     return;
@@ -1990,8 +2314,38 @@ Validator errors remain - the new file is written; resolve them before done:`);
       console.log(`  ERROR ${f.file}${f.line ? `:${f.line}` : ""}  ${f.msg}`);
     process.exitCode = 1;
   } else {
-    console.log("\nValidator clean. Fill in the body, then re-run `soel-context check`.");
+    console.log(`
+Validator clean. ${next}`);
   }
+}
+function runDecision(root, args) {
+  const [title, trigger] = args.positionals.slice(1);
+  if (!title || !trigger) {
+    throw new Error('usage: soel-context decision "<title>" "<Use when trigger>" [--slug <slug>] [--index-trigger "<trigger>"] [--in <area>] [--no-check]');
+  }
+  const res = scaffoldDecision(root, title, trigger, {
+    area: flag(args, "--in"),
+    slug: flag(args, "--slug"),
+    indexTrigger: flag(args, "--index-trigger")
+  });
+  if (res.createdIndex)
+    console.log(`Created ${res.createdIndex} and listed it in its parent index`);
+  console.log(`Created ${res.fileRel}`);
+  console.log(`Added entry to ${res.indexRel}: ${res.entryLine}`);
+  validateAfterWrite(root, args, "Write the context, the decision and why, then re-run `soel-context check`.");
+}
+function runTerm(root, args) {
+  const [term, definition] = args.positionals.slice(1);
+  if (!term || !definition) {
+    throw new Error('usage: soel-context term "<Term>" "<definition>" [--avoid "<a>,<b>"] [--trigger "<trigger>"] [--in <area>] [--no-check]');
+  }
+  const res = addTerm(root, term, definition, {
+    area: flag(args, "--in"),
+    avoid: list(args, "--avoid"),
+    trigger: flag(args, "--trigger")
+  });
+  console.log(`${res.created ? "Created" : "Updated"} ${res.glossaryRel}: added **${term.trim()}**`);
+  validateAfterWrite(root, args, "Done.");
 }
 function parseLimit(args, fallback) {
   const raw = flag(args, "--limit");
@@ -2106,6 +2460,10 @@ function main(argv) {
       return runCheck(root, args, json);
     case "scaffold":
       return runScaffold(root, args);
+    case "decision":
+      return runDecision(root, args);
+    case "term":
+      return runTerm(root, args);
     case "footguns":
       return runFootguns(root, args, json);
     case "verify":

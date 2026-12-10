@@ -29,6 +29,7 @@ Before structuring anything, read the code the change touches, until you can nam
 - **Every place the behaviour lives today.** Follow the data end to end: storage, API, every client that reads or writes it, background jobs, imports and exports, docs that describe it.
 - **The patterns to follow.** How the codebase already does this kind of thing: the closest existing feature, its tests, its conventions. Reuse before inventing.
 - **The blast radius of changed contracts.** For each schema, API, type or config you change, find every consumer: other services, generated clients, apps already installed in the field, scripts, fixtures, seed data. A consumer left out of the plan is scope found too late.
+- **The domain docs the change touches**, when the repo has them (for example `context/glossary.md` and `context/decisions/`, found through `context/index.md`). Name things in the plan, its types and its tests with the glossary's terms, not synonyms it avoids. In Decisions, link a record instead of restating it, and name any unit that contradicts one, with why it is worth reopening; never override one silently.
 - **The real cause**, for a bug: trace the symptom to the code that produces it. Plan the fix there, plus a guard where the bad state enters.
 
 Send broad searches to parallel helpers when your agent has them (for example Claude Code's subagents), and keep only what the plan needs: paths, symbols, and what not to change.
@@ -97,7 +98,7 @@ Run this checklist yourself and fix what it finds:
 1. **Coverage.** Every requirement and acceptance criterion from Step 1 maps to a unit. Add a unit for any that doesn't.
 2. **Consumers.** Every changed contract's consumers from Step 2 appear in a unit, or in Out of scope with a reason.
 3. **Consistency.** Names, types and signatures match across units. A function called one thing in U2 and another in U5 is a bug.
-4. **Decisions.** No line leaves the implementer a choice that changes what gets built. Resolve it, or move it to Assumptions with a contingency.
+4. **Decisions.** No line leaves the implementer a choice that changes what gets built. Resolve it, or move it to Assumptions with a contingency. Every conflict with a decision record is named.
 5. **Edge cases.** The failure modes the requirements imply are listed, each with a test in its owning unit.
 6. **Proportion.** If code blocks are most of the document, cut them back to signatures, test names and assertions.
 

@@ -18,6 +18,8 @@ Create new topic docs by construction, not by hand - `soel-context scaffold` gen
 - It normalizes the name to the single-word/hyphenated form, refuses if the file or an index entry already exists, inserts the entry grouped with existing `context/` entries, then runs the validator.
 - Fill in the body after - never hand-edit `context/index.md` to add an entry the command would wire correctly.
 - In a nested corpus, pass `--in <area>` to create `context/<area>/<name>.md` and wire it into `context/<area>/index.md` instead of the root. The area index must already exist and be listed from a parent index.
+- `soel-context term` and `soel-context decision` take `--in <area>` too, giving an area its own `glossary.md` and `decisions/`.
+- `index`, `glossary` and `decisions` are reserved names: `scaffold` refuses them.
 
 ## Path-scoped activation (optional)
 

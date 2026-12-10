@@ -9,7 +9,7 @@ import { checkContext, corpusDocs, loadIndexTree } from "./check";
 import { findFootguns } from "./footguns";
 import { formatDigest, gatherDigest } from "./gather";
 import { addPending, backfillLedger, ledgerPath, pendingFixes, recordFriction, resolvePending } from "./ledger";
-import { scaffoldTopic } from "./scaffold";
+import { addTerm, scaffoldDecision, scaffoldTopic } from "./scaffold";
 import { runVerifies, type VerifyOutcome } from "./verify";
 
 const USAGE = `usage: soel-context <command> [options]
@@ -26,6 +26,14 @@ Commands:
                          reports conform / drift / broken / unchecked (exit 1 on drift or broken)
   scaffold <name> "<Use when trigger>"
                          New topic doc + wired index entry [--in <area>] [--no-check]
+  decision "<title>" "<Use when trigger>"
+                         New numbered decision record in context/decisions/, wired into its index
+                         (the first one creates the index) [--slug <slug>] [--index-trigger "<trigger>"]
+                         [--in <area>] [--no-check]
+  term "<Term>" "<definition>"
+                         Add a term to context/glossary.md (the first one creates it)
+                         [--avoid "<a>,<b>"] synonyms not to use [--trigger "<trigger>"] for a new glossary
+                         [--in <area>] [--no-check]
   footguns               Documented footguns to triage into fixes/checks [--limit N]
   gather                 Digest a Claude Code session transcript [--session <id>] [--limit N]
                          Records failure signatures in the repo's friction ledger [--no-ledger]; --backfill seeds it from past sessions
@@ -38,7 +46,7 @@ Options:
   --json                 Machine-readable output (ls, check, footguns, gather, ledger list)`;
 
 // Flags that consume the next argument. Everything else starting with -- is a boolean.
-const VALUE_FLAGS = new Set(["--target", "--ignore", "--in", "--limit", "--session", "--file"]);
+const VALUE_FLAGS = new Set(["--target", "--ignore", "--in", "--limit", "--session", "--file", "--avoid", "--trigger", "--slug", "--index-trigger"]);
 
 interface Args {
   positionals: string[];
@@ -171,6 +179,11 @@ function runScaffold(root: string, args: Args): void {
   if (res.normalized) console.log(`Normalized name -> "${res.name}" (single-word, lowercase, hyphenated).`);
   console.log(`Created ${res.topicRel}`);
   console.log(`Added entry to ${res.indexRel}: ${res.entryLine}`);
+  validateAfterWrite(root, args, "Fill in the body, then re-run `soel-context check`.");
+}
+
+// Run the validator after a write, unless --no-check: the new file stays either way.
+function validateAfterWrite(root: string, args: Args, next: string): void {
   if (has(args, "--no-check")) {
     console.log("Skipped validator (--no-check). Run `soel-context check` before done.");
     return;
@@ -181,8 +194,38 @@ function runScaffold(root: string, args: Args): void {
     for (const f of errors) console.log(`  ERROR ${f.file}${f.line ? `:${f.line}` : ""}  ${f.msg}`);
     process.exitCode = 1;
   } else {
-    console.log("\nValidator clean. Fill in the body, then re-run `soel-context check`.");
+    console.log(`\nValidator clean. ${next}`);
   }
+}
+
+function runDecision(root: string, args: Args): void {
+  const [title, trigger] = args.positionals.slice(1);
+  if (!title || !trigger) {
+    throw new Error('usage: soel-context decision "<title>" "<Use when trigger>" [--slug <slug>] [--index-trigger "<trigger>"] [--in <area>] [--no-check]');
+  }
+  const res = scaffoldDecision(root, title, trigger, {
+    area: flag(args, "--in"),
+    slug: flag(args, "--slug"),
+    indexTrigger: flag(args, "--index-trigger"),
+  });
+  if (res.createdIndex) console.log(`Created ${res.createdIndex} and listed it in its parent index`);
+  console.log(`Created ${res.fileRel}`);
+  console.log(`Added entry to ${res.indexRel}: ${res.entryLine}`);
+  validateAfterWrite(root, args, "Write the context, the decision and why, then re-run `soel-context check`.");
+}
+
+function runTerm(root: string, args: Args): void {
+  const [term, definition] = args.positionals.slice(1);
+  if (!term || !definition) {
+    throw new Error('usage: soel-context term "<Term>" "<definition>" [--avoid "<a>,<b>"] [--trigger "<trigger>"] [--in <area>] [--no-check]');
+  }
+  const res = addTerm(root, term, definition, {
+    area: flag(args, "--in"),
+    avoid: list(args, "--avoid"),
+    trigger: flag(args, "--trigger"),
+  });
+  console.log(`${res.created ? "Created" : "Updated"} ${res.glossaryRel}: added **${term.trim()}**`);
+  validateAfterWrite(root, args, "Done.");
 }
 
 function parseLimit(args: Args, fallback: number): number {
@@ -290,6 +333,10 @@ export function main(argv: string[]): void {
       return runCheck(root, args, json);
     case "scaffold":
       return runScaffold(root, args);
+    case "decision":
+      return runDecision(root, args);
+    case "term":
+      return runTerm(root, args);
     case "footguns":
       return runFootguns(root, args, json);
     case "verify":

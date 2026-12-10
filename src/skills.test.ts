@@ -41,6 +41,13 @@ for (const dir of readdirSync(SKILLS)) {
     expect(text.split("\n").length).toBeLessThan(500);
   });
 
+  // soel-context's own load budgets: the description is listed every session, and only the
+  // first ~5k tokens (at 3 chars/token) of a SKILL.md survive a compaction.
+  test(`${dir}: description and body fit soel-context's load budgets`, () => {
+    expect(frontmatter(text).description!.length).toBeLessThanOrEqual(500);
+    expect(text.length).toBeLessThanOrEqual(15_000);
+  });
+
   test(`${dir}: every referenced skill file exists`, () => {
     for (const [, rel] of text.matchAll(/`((?:references|scripts|hooks|assets)\/[\w./-]+)`/g)) {
       expect(existsSync(join(skillDir, rel!))).toBe(true);
