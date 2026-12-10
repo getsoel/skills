@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// context-index doc-edit hook (PostToolUse: Edit|Write). Zero deps (Node stdlib only).
+// soel-context doc-edit hook (PostToolUse: Edit|Write). Zero deps (Node stdlib only).
 //
 // When the agent edits an agent doc - a CLAUDE.md or anything under context/ - this runs the
 // bundled checker on that one file and hands its findings back as additionalContext: a path
@@ -35,7 +35,7 @@ function main() {
   const rel = (isAbsolute(fp) ? relative(projectDir, fp) : fp).split("\\").join("/");
   if (rel.startsWith("../") || !isAgentDoc(rel)) return;
 
-  const checker = join(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "context-index.mjs");
+  const checker = join(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "soel-context.mjs");
   if (!existsSync(checker)) return;
 
   let result;
@@ -58,9 +58,9 @@ function main() {
     .sort((a, b) => (a.sev === b.sev ? a.line - b.line : a.sev === "error" ? -1 : 1))
     .slice(0, MAX_FINDINGS)
     .map((f) => `- ${f.sev === "error" ? "ERROR " : ""}${rel}${f.line ? `:${f.line}` : ""} ${f.msg}`);
-  const more = findings.length > MAX_FINDINGS ? `\n- ...and ${findings.length - MAX_FINDINGS} more (\`context-index check --file ${rel}\`)` : "";
+  const more = findings.length > MAX_FINDINGS ? `\n- ...and ${findings.length - MAX_FINDINGS} more (\`soel-context check --file ${rel}\`)` : "";
   const ctx =
-    `context-index: \`${rel}\` is an agent doc. The checker found:\n${shown.join("\n")}${more}\n\n` +
+    `soel-context: \`${rel}\` is an agent doc. The checker found:\n${shown.join("\n")}${more}\n\n` +
     "Fix what this edit introduced or touched (point to the doc that owns a duplicated rule instead of restating it; " +
     "correct or drop a dead path). Leave unrelated findings unless the user asked for cleanup.";
 

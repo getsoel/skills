@@ -1,9 +1,10 @@
 import { describe, it, expect } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { GatherResult } from "./gather";
-import { addPending, normalizeRemote, pendingFixes, recordFriction, resolvePending, signatureOf } from "./ledger";
+import { addPending, ledgerPath, normalizeRemote, pendingFixes, recordFriction, resolvePending, signatureOf } from "./ledger";
 
 function session(id: string, errors: string[]): GatherResult {
   return {
@@ -66,7 +67,7 @@ describe("signatureOf", () => {
 });
 
 describe("recordFriction", () => {
-  const ledger = () => join(mkdtempSync(join(tmpdir(), "ledger-")), "context-index", "friction.jsonl");
+  const ledger = () => join(mkdtempSync(join(tmpdir(), "ledger-")), "soel-context", "friction.jsonl");
   const err = "Exit code 1\nzsh: no matches found: --include=*.ts";
 
   it("counts distinct earlier sessions, not repeats within one", () => {
@@ -109,7 +110,7 @@ describe("normalizeRemote", () => {
 });
 
 describe("pending source fixes", () => {
-  const ledger = () => join(mkdtempSync(join(tmpdir(), "ledger-")), "context-index", "friction.jsonl");
+  const ledger = () => join(mkdtempSync(join(tmpdir(), "ledger-")), "soel-context", "friction.jsonl");
   const err = "Exit code 1\nModuleNotFoundError: No module named 'yaml'";
 
   it("marks a recurring failure whose source fix has not landed", () => {
@@ -136,5 +137,19 @@ describe("pending source fixes", () => {
     expect(s?.pending).toBeUndefined();
     expect(s?.seenBefore).toBe(0);
     expect(resolvePending(path, err)).toBe(false);
+  });
+});
+
+describe("ledgerPath", () => {
+  it("moves a ledger from the pre-rename context-index dir", () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), "ledger-repo-")));
+    execFileSync("git", ["init", "-q", repo]);
+    const legacy = join(repo, ".git", "context-index", "friction.jsonl");
+    mkdirSync(join(repo, ".git", "context-index"));
+    writeFileSync(legacy, '{"sig":"x","session":"s1"}\n');
+    const path = ledgerPath(repo)!;
+    expect(path).toBe(join(repo, ".git", "soel-context", "friction.jsonl"));
+    expect(readFileSync(path, "utf8")).toContain('"session":"s1"');
+    expect(existsSync(legacy)).toBe(false);
   });
 });

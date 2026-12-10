@@ -3,13 +3,13 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./context-index": "./src/index.ts"
+    "./soel-context": "./src/index.ts"
   },
   "scripts": {
-    "build": "bun build src/bin.ts --target node --format esm --banner '#!/usr/bin/env node' --outfile skills/context-index/scripts/context-index.mjs",
+    "build": "bun build src/bin.ts --target node --format esm --banner '#!/usr/bin/env node' --outfile skills/soel-context/scripts/soel-context.mjs",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "check": "bun run typecheck && bun test && bun run build && git diff --exit-code -- skills/context-index/scripts"
+    "check": "bun run typecheck && bun test && bun run build && git diff --exit-code -- skills/soel-context/scripts"
   },
   "devDependencies": {
     "@types/bun": "^1.2.0",

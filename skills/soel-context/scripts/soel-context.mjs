@@ -1460,7 +1460,7 @@ function formatDigest(result, seen) {
 
 // src/ledger.ts
 import { execFileSync as execFileSync2 } from "node:child_process";
-import { appendFileSync, existsSync as existsSync6, mkdirSync, readFileSync as readFileSync6, readdirSync as readdirSync4 } from "node:fs";
+import { appendFileSync, existsSync as existsSync6, mkdirSync, readFileSync as readFileSync6, readdirSync as readdirSync4, renameSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
 import { dirname as dirname3, isAbsolute, join as join6, resolve as resolve2 } from "node:path";
 var ERROR_LINE = /\b(error|fatal|not found|no such|denied|blocked|timed out|cannot|can't|failed|traceback|refused|unauthori[sz]ed|forbidden|no matches|not allowed|invalid)\b/i;
@@ -1492,12 +1492,26 @@ function ledgerPath(cwd = process.cwd()) {
   const origin = git(cwd, ["remote", "get-url", "origin"]);
   if (origin) {
     const key = normalizeRemote(origin).replace(/[^a-z0-9.]+/g, "-");
-    return join6(homedir2(), ".claude", "context-index", "ledgers", `${key}.jsonl`);
+    const base = join6(homedir2(), ".claude");
+    return adoptLegacy(base, join6("ledgers", `${key}.jsonl`));
   }
   const common = git(cwd, ["rev-parse", "--git-common-dir"]);
   if (!common)
     return null;
-  return join6(isAbsolute(common) ? common : resolve2(cwd, common), "context-index", "friction.jsonl");
+  return adoptLegacy(isAbsolute(common) ? common : resolve2(cwd, common), "friction.jsonl");
+}
+function adoptLegacy(base, rel) {
+  const path = join6(base, "soel-context", rel);
+  const legacy = join6(base, "context-index", rel);
+  if (!existsSync6(path) && existsSync6(legacy)) {
+    try {
+      mkdirSync(dirname3(path), { recursive: true });
+      renameSync(legacy, path);
+    } catch {
+      return legacy;
+    }
+  }
+  return path;
 }
 function readLedger(path) {
   if (!existsSync6(path))
@@ -1819,7 +1833,7 @@ function execute(root, command, expect) {
 }
 
 // src/cli.ts
-var USAGE = `usage: context-index <command> [options]
+var USAGE = `usage: soel-context <command> [options]
 
 Commands:
   ls                     List the index tree (path + trigger; sub-index entries indented)
@@ -1957,7 +1971,7 @@ ${plural2(results.length, "verify anchor", "verify anchors")}: ${counts.conform}
 function runScaffold(root, args) {
   const [name, trigger] = args.positionals.slice(1);
   if (!name || !trigger) {
-    throw new Error('usage: context-index scaffold <name> "<Use when trigger>" [--in <area>] [--no-check]');
+    throw new Error('usage: soel-context scaffold <name> "<Use when trigger>" [--in <area>] [--no-check]');
   }
   const res = scaffoldTopic(root, name, trigger, { area: flag(args, "--in") });
   if (res.normalized)
@@ -1965,7 +1979,7 @@ function runScaffold(root, args) {
   console.log(`Created ${res.topicRel}`);
   console.log(`Added entry to ${res.indexRel}: ${res.entryLine}`);
   if (has(args, "--no-check")) {
-    console.log("Skipped validator (--no-check). Run `context-index check` before done.");
+    console.log("Skipped validator (--no-check). Run `soel-context check` before done.");
     return;
   }
   const errors = checkContext(root).findings.filter((f) => f.sev === "error");
@@ -1976,7 +1990,7 @@ Validator errors remain - the new file is written; resolve them before done:`);
       console.log(`  ERROR ${f.file}${f.line ? `:${f.line}` : ""}  ${f.msg}`);
     process.exitCode = 1;
   } else {
-    console.log("\nValidator clean. Fill in the body, then re-run `context-index check`.");
+    console.log("\nValidator clean. Fill in the body, then re-run `soel-context check`.");
   }
 }
 function parseLimit(args, fallback) {
@@ -2050,11 +2064,11 @@ function runLedger(args, json) {
     throw new Error("ledger needs a git repo (the ledger is keyed on it)");
   if (verb === "pending") {
     if (!signature || !fix)
-      throw new Error('usage: context-index ledger pending "<signature>" "<fix and owner>"');
+      throw new Error('usage: soel-context ledger pending "<signature>" "<fix and owner>"');
     console.log(`pending: ${addPending(ledger, signature, fix)}`);
   } else if (verb === "resolve") {
     if (!signature)
-      throw new Error('usage: context-index ledger resolve "<signature>"');
+      throw new Error('usage: soel-context ledger resolve "<signature>"');
     if (!resolvePending(ledger, signature))
       throw new Error(`no pending fix for "${signature}"`);
     console.log("resolved");
@@ -2107,6 +2121,6 @@ ${USAGE}`);
 try {
   main(process.argv.slice(2));
 } catch (err) {
-  console.error(`context-index: ${err instanceof Error ? err.message : String(err)}`);
+  console.error(`soel-context: ${err instanceof Error ? err.message : String(err)}`);
   process.exitCode = 2;
 }

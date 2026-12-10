@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the context-index eval suite with `claude plugin eval`.
+# Run the soel-context eval suite with `claude plugin eval`.
 #
 #   evals/run.sh [<git ref>] [-- <extra plugin eval args>]
 #
@@ -17,12 +17,18 @@ if [ $# -gt 0 ] && [ "$1" != "--" ]; then ref="$1"; shift; fi
 dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 mkdir -p "$dir/.claude-plugin" "$dir/skills"
-printf '{"name":"context-index","version":"0.0.0-eval","description":"context-index under eval"}\n' > "$dir/.claude-plugin/plugin.json"
+printf '{"name":"soel-context","version":"0.0.0-eval","description":"soel-context under eval"}\n' > "$dir/.claude-plugin/plugin.json"
 cp -R "$repo/evals" "$dir/evals"
 if [ -n "$ref" ]; then
-  git -C "$repo" archive "$ref" skills/context-index | tar -x -C "$dir"
+  # Refs from before the rename hold the skill at skills/context-index.
+  if git -C "$repo" cat-file -e "$ref:skills/soel-context" 2>/dev/null; then
+    git -C "$repo" archive "$ref" skills/soel-context | tar -x -C "$dir"
+  else
+    git -C "$repo" archive "$ref" skills/context-index | tar -x -C "$dir"
+    mv "$dir/skills/context-index" "$dir/skills/soel-context"
+  fi
 else
-  cp -R "$repo/skills/context-index" "$dir/skills/"
+  cp -R "$repo/skills/soel-context" "$dir/skills/"
 fi
 
 cd "$dir"

@@ -56,10 +56,10 @@ test("the marketplace lists only skills that exist", () => {
 });
 
 // The bundle is what users run, so exercise IT under plain Node, not the TS source under Bun.
-const BUNDLE = join(SKILLS, "context-index", "scripts", "context-index.mjs");
+const BUNDLE = join(SKILLS, "soel-context", "scripts", "soel-context.mjs");
 let root: string;
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "context-index-bundle-"));
+  root = mkdtempSync(join(tmpdir(), "soel-context-bundle-"));
   mkdirSync(join(root, "context"));
   execFileSync("git", ["init", "-q"], { cwd: root });
 });
@@ -108,10 +108,10 @@ test("bundle: --quiet prints errors but not warnings", () => {
 test("bundle: an unknown command exits 2 with usage", () => {
   const r = runBundle("bogus");
   expect(r.status).toBe(2);
-  expect(r.stderr).toContain("usage: context-index");
+  expect(r.stderr).toContain("usage: soel-context");
 });
 
-const DOC_HOOK = join(SKILLS, "context-index", "hooks", "check-doc-edit.mjs");
+const DOC_HOOK = join(SKILLS, "soel-context", "hooks", "check-doc-edit.mjs");
 const runDocHook = (filePath: string) =>
   spawnSync("node", [DOC_HOOK], {
     encoding: "utf8",

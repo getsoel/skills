@@ -17,6 +17,7 @@ Rules for picking what to keep from a session, where to put it, and what to drop
 - Generic best practices ("write tests", "handle errors")
 - Anything a linter, formatter, or type checker enforces
 - Style preferences with no functional consequence
+- A code-comment policy that conflicts with `soel-no-comments` (its rules are the default stance on comments: delete what the code can say, turn constraints into checks)
 - Content the codebase already makes obvious (imports, file layout, naming)
 - Incident retellings, rollout and fix logs, "previously it was" history - keep the rule the incident taught, drop the story (git keeps it)
 - A rule another doc already states - point to it (`references/formatting.md` -> "One home per fact")
@@ -38,7 +39,7 @@ IMPORTANT: A gotcha you can write down is usually one you could DELETE. Before d
 
 **Existing prose + recurrence = escalate.** If a candidate is already covered by a doc line that was loaded and correct, and the problem happened anyway, that doc has failed. Propose the next rung UP for it (a check or a source fix); never reword or restate the doc. A rule that sat in root `CLAUDE.md` and still recurred is the strongest evidence a rung-2 guard is needed.
 
-**Repetition gate.** Propose a rung 1-2 fix or a new doc line only when the same problem shows up in 2+ sessions: check the friction ledger (`context-index gather` reports prior sightings of each failure signature when it has them), earlier handoffs, and the existing docs. A first sighting goes in the session handoff, not the instructions - one session is not a pattern, and fixes fitted to one session are the main way reflect bloats a repo.
+**Repetition gate.** Propose a rung 1-2 fix or a new doc line only when the same problem shows up in 2+ sessions: check the friction ledger (`soel-context gather` reports prior sightings of each failure signature when it has them), earlier handoffs, and the existing docs. A first sighting goes in the session handoff, not the instructions - one session is not a pattern, and fixes fitted to one session are the main way reflect bloats a repo.
 
 **Rung 2 outranks rung 3 only when the check is cheap AND quiet.** A guard earns its place if it is cheap to express and stays under a false-positive budget (Google's static-analysis rule: <=10% effective false positives at review, 0% at compile time; a noisy analyzer gets retired). A noisy `enforce:` is worse than none - it trains everyone to ignore it. Authoring is a real barrier too (in studies ~0% of non-experts could write an AST rule, ~25% with a DSL): when the only available guard is an expert-grade rule nobody will maintain, the honest rung is an anchored `verify:` note, not an aspirational check. Judge a guard by whether the defect class stops recurring (defects FIXED, not found) and keep it at the point of work (CI/validator), never a doc readers must consult.
 
@@ -46,10 +47,10 @@ Most "add a gotcha" instincts are rung 3 grabbing the easiest tool - push up. A 
 
 ## Pending source fixes
 
-A change request nobody tracks is a fix that never lands, and the guard standing in for it becomes permanent by default. Record each one against the failure signature it fixes: `context-index ledger pending "<signature>" "<fix and owner>"` (take the signature from `context-index gather --json` -> `friction[].signature`). From then on `gather` marks that failure's rows `[source fix pending: …]`. When a later pass sees a pending row:
+A change request nobody tracks is a fix that never lands, and the guard standing in for it becomes permanent by default. Record each one against the failure signature it fixes: `soel-context ledger pending "<signature>" "<fix and owner>"` (take the signature from `soel-context gather --json` -> `friction[].signature`). From then on `gather` marks that failure's rows `[source fix pending: …]`. When a later pass sees a pending row:
 
 - **Still recurring** -> the fix has not landed: re-raise it with the owner. Do not add another guard or doc line for it.
-- **Landed** (verified) -> `context-index ledger resolve "<signature>"`, and remove any interim guard row that stood in for it.
+- **Landed** (verified) -> `soel-context ledger resolve "<signature>"`, and remove any interim guard row that stood in for it.
 
 ## Writing agent hooks
 
@@ -69,7 +70,7 @@ An agent hook (e.g. Claude Code's PreToolUse) is the rung-2 guard for a failure 
 
 A tool call that failed for a repo or environment reason (wrong path, missing prerequisite, misused repo CLI, blocked by a guard) is a candidate even when the agent recovered on its own - in practice these outnumber user corrections. Normalize each to a signature ("`git` pathspec beyond a symlink under `notes/`", "`python3` has no `yaml` module") and run it through the ladder like any other footgun. Drop failures that were the intended signal (a test failing while iterating, a grep with no match) and generic harness slips (editing before reading).
 
-**A documented procedure is a script that doesn't exist yet.** When the keeper is an ordered multi-command sequence agents must remember ("run X first, then Y, then Z"), the prose IS the bug: every reader re-executes it from memory and any skipped step recreates the original failure. Rung 1/2 it - wrap the sequence in a repo script (or hook) that makes the right order the only order, and shrink the doc to one line pointing at the script. This applies at WRITE time, not just during a reflect pass: if you catch yourself writing step-by-step commands into CLAUDE.md or a topic doc mid-session, stop and propose the script instead. (`context-index footguns` flags these deterministically as category D `scriptable-procedure`.)
+**A documented procedure is a script that doesn't exist yet.** When the keeper is an ordered multi-command sequence agents must remember ("run X first, then Y, then Z"), the prose IS the bug: every reader re-executes it from memory and any skipped step recreates the original failure. Rung 1/2 it - wrap the sequence in a repo script (or hook) that makes the right order the only order, and shrink the doc to one line pointing at the script. This applies at WRITE time, not just during a reflect pass: if you catch yourself writing step-by-step commands into CLAUDE.md or a topic doc mid-session, stop and propose the script instead. (`soel-context footguns` flags these deterministically as category D `scriptable-procedure`.)
 
 ## State snapshots vs durable knowledge
 
