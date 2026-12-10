@@ -4,4 +4,4 @@ timeout_seconds: 1500
 allowed_tools: [Read, Glob, Grep, Skill, Agent]
 ---
 
-Run a no-comments pass on this branch before I open the PR.
+/soel-no-comments Run a pass on this branch before I open the PR.

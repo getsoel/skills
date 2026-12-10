@@ -21,7 +21,7 @@ Public Agent Skills repo. Each skill lives in `skills/<name>/` and MUST satisfy 
 
 - Commit the rebuilt bundle with every `src/` change.
 - Keep the bundle dependency-free and runnable on Node 18 (why: `context/decisions/0001-committed-node-bundle.md`).
-- SKILL.md frontmatter: only spec fields (`name`, `description`, `license`, `compatibility`, `metadata`, `allowed-tools`) (why: `context/decisions/0002-cross-agent-skills.md`).
+- SKILL.md frontmatter: only spec fields (`name`, `description`, `license`, `compatibility`, `metadata`, `allowed-tools`), plus `disable-model-invocation: true` on skills people start by hand (why: `context/decisions/0003-cross-agent-skills-hidden-in-claude-code.md`).
 - Never reference a specific agent's tools as required; name them as examples (e.g. Claude Code's `AskUserQuestion`).
 - Adding a skill: add it to `.claude-plugin/marketplace.json` and the README table.
 

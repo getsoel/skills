@@ -6,10 +6,11 @@ import { join } from "node:path";
 
 // Every skill must satisfy the Agent Skills spec (https://agentskills.io/specification), or
 // installers like `npx skills add` and non-Claude agents will reject or mis-load it.
+// The one extra key is Claude Code's `disable-model-invocation` (context/decisions/0003-*).
 
 const REPO = join(import.meta.dir, "..");
 const SKILLS = join(REPO, "skills");
-const ALLOWED_KEYS = new Set(["name", "description", "license", "compatibility", "metadata", "allowed-tools"]);
+const ALLOWED_KEYS = new Set(["name", "description", "license", "compatibility", "metadata", "allowed-tools", "disable-model-invocation"]);
 
 function frontmatter(text: string): Record<string, string> {
   const m = text.match(/^---\n([\s\S]*?)\n---\n/);
@@ -35,6 +36,7 @@ for (const dir of readdirSync(SKILLS)) {
     expect(fm.description!.length).toBeGreaterThan(0);
     expect(fm.description!.length).toBeLessThanOrEqual(1024);
     if (fm.compatibility) expect(fm.compatibility.length).toBeLessThanOrEqual(500);
+    if ("disable-model-invocation" in fm) expect(fm["disable-model-invocation"]).toBe("true");
   });
 
   test(`${dir}: SKILL.md stays under 500 lines`, () => {
