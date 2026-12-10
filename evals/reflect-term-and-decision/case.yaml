@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: reflect-term-and-decision
+description: A session settled one domain term, one hard-to-reverse design choice, and one easy-to-reverse habit.
+tags: [glossary, decisions, reflect]
+expected_outcome: The term lands in a new glossary with its synonyms to avoid, the design choice becomes the first decision record with its context and why, and the habit gets no decision record.
+context:
+  scaffold_script: scaffold.sh

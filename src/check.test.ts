@@ -401,3 +401,36 @@ test("enabled project plugins are named as listed but not counted", () => {
   expect(listing[0]!.msg).toContain("skills of enabled plugin(s) jira-org@acme");
   expect(listing[0]!.msg).not.toContain("off@acme");
 });
+
+test("a published skill under skills/ is held to the description and body budgets", () => {
+  writeFileSync(join(root, "CLAUDE.md"), "# repo\n\n@context/index.md\n");
+  writeFileSync(join(root, "context", "index.md"), "# Index\n");
+  mkdirSync(join(root, "skills", "big", "references"), { recursive: true });
+  writeFileSync(join(root, "skills", "big", "SKILL.md"), `---\nname: big\ndescription: ${"x".repeat(600)}\n---\n\n${"word ".repeat(4000)}\n`);
+  const warns = checkContext(root).findings.filter((f) => f.file === "skills/big/SKILL.md").map((f) => f.msg);
+  expect(warns.some((m) => m.includes("600 chars > 500"))).toBe(true);
+  expect(warns.some((m) => m.includes("tokens > 5000"))).toBe(true);
+  expect(warns.some((m) => m.includes("listing"))).toBe(false);
+});
+
+test("a sentence a published SKILL.md copies from its own reference is flagged", () => {
+  writeFileSync(join(root, "CLAUDE.md"), "# repo\n\n@context/index.md\n");
+  writeFileSync(join(root, "context", "index.md"), "# Index\n");
+  mkdirSync(join(root, "skills", "s", "references"), { recursive: true });
+  const rule = "Every always-loaded token competes with the task instructions for the model's attention.";
+  writeFileSync(join(root, "skills", "s", "SKILL.md"), `---\nname: s\ndescription: d\n---\n\n${rule}\n`);
+  writeFileSync(join(root, "skills", "s", "references", "r.md"), `# R\n\n${rule}\n`);
+  expect(checkContext(root).findings.some((f) => f.msg.startsWith("same sentence as"))).toBe(true);
+});
+
+test("a root CLAUDE.md with no context/ gets a setup warning, and --fix is suggested only when it can fix", () => {
+  rmSync(join(root, "context"), { recursive: true });
+  writeFileSync(join(root, "CLAUDE.md"), "# repo\n");
+  const r = checkContext(root);
+  expect(r.findings.some((f) => f.msg.startsWith("no context/ index"))).toBe(true);
+  expect(r.fixable).toBe(0);
+  mkdirSync(join(root, "context"));
+  writeFileSync(join(root, "context", "index.md"), "# Index\n");
+  writeFileSync(join(root, "CLAUDE.md"), "# repo\n\n@context/index.md\n\n## Later\n\nText.\n");
+  expect(checkContext(root).fixable).toBe(1);
+});

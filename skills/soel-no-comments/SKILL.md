@@ -27,7 +27,7 @@ Use the files or diff the user named. Otherwise use the current branch's diff ag
 
 ## Step 1: Hunt with fresh eyes
 
-The hunt goes to a reviewer that did not write the code, so it reads the comments as a stranger would. If your agent can start a subagent (for example Claude Code's Agent tool), start one, give it the scope and the full text of `references/hunter.md`, and don't add rules of your own. Otherwise, do the hunt yourself by those rules before reading anything else in this skill.
+The hunt goes to a reviewer that did not write the code, so it reads the comments as a stranger would. If your agent can start a subagent (for example Claude Code's Agent tool), start one, give it the scope, the full text of `references/hunter.md`, and the repo facts its keep rules need: the package's public entry points (for example the `exports` in `package.json`). Don't add rules of your own. Otherwise, do the hunt yourself by those rules before reading past this step.
 
 The hunter deletes comments and reports. It never edits code.
 
@@ -38,6 +38,8 @@ Read its report and its diff. Each deletion should come with a `file:line: <comm
 - Any edit to code other than comments, and any change outside the scope.
 - A deletion of a comment that a keep rule covers (license header, public API doc, `prettier-ignore`, a link explaining a constraint the code cannot express).
 - A `MUST KILL` whose reason misstates what the code does.
+
+A `MUST KILL` on a comment that contradicted the code needs a ruling: from callers, tests and history, decide whether the code is wrong (fix it in Step 3) or the comment was (it stays deleted, and the flag is dropped).
 - A flag that treats deliberately kept code as guilty because a comment near it died.
 
 Then check what it missed and what it was unsure of:

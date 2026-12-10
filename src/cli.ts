@@ -143,8 +143,8 @@ function runCheck(root: string, args: Args, json: boolean): void {
     console.log(
       `\n${plural(result.entries, "index entry", "index entries")}${result.indexes > 1 ? ` across ${result.indexes} indexes` : ""}; ${errs} error(s), ${warns} warning(s)`,
     );
-    if (errs > 0 && !fix) {
-      console.log("Run with --fix to auto-correct mechanical violations, then resolve the rest by hand.");
+    if (result.fixable > 0 && !fix) {
+      console.log("Run with --fix to move the @context/index.md import to the last line.");
     }
   }
   if (errs > 0) process.exitCode = 1;

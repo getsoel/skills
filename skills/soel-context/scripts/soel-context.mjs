@@ -569,6 +569,7 @@ var READ_AHEAD = /\bwhen in doubt\b|\bif (?:in doubt|unsure)\b|\balways read\b|\
 var BROAD_TRIGGER = /\b(?:navigat\w*|overview|orientation|getting started|any (?:task|change|work)|every (?:task|change)|locating (?:which|where|an?|the) (?:app|service|package|module|code)\w*)\b/i;
 var BROAD_DOC_TOKENS = 1500;
 var SKILL_DIRS = [".claude/skills", ".agents/skills"];
+var PUBLISHED_SKILL_DIR = "skills";
 var SKILL_DESCRIPTION_MAX = 500;
 var SKILL_BODY_TOKEN_WARN = 5000;
 var SKILL_LISTING_TOKEN_WARN = 3000;
@@ -882,7 +883,29 @@ function enabledPlugins(root) {
     return [];
   }
 }
+function checkSkillBudgets(file, text, desc, add) {
+  if (desc.length > SKILL_DESCRIPTION_MAX) {
+    add(file, 0, "warn", `skill description is ${desc.length} chars > ${SKILL_DESCRIPTION_MAX} -> it is listed in every session; say what the skill does and when in a sentence or two, and move trigger catalogues into the body`);
+  }
+  const t = tokensOf(text);
+  if (t > SKILL_BODY_TOKEN_WARN) {
+    add(file, 0, "warn", `SKILL.md ~${t} tokens > ${SKILL_BODY_TOKEN_WARN} -> it loads whole when invoked and only its first ~${SKILL_BODY_TOKEN_WARN} tokens survive a compaction; put the rules first and move reference detail into references/ files`);
+  }
+}
+function publishedSkills(root, isIgnored) {
+  let dirs;
+  try {
+    dirs = readdirSync2(join4(root, PUBLISHED_SKILL_DIR), { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return dirs.filter((d) => d.isDirectory() && !isIgnored(join4(PUBLISHED_SKILL_DIR, d.name))).map((d) => join4(root, PUBLISHED_SKILL_DIR, d.name, "SKILL.md")).filter((f) => existsSync4(f));
+}
 function checkSkills(root, isIgnored, add) {
+  for (const file of publishedSkills(root, isIgnored)) {
+    const text = readFileSync4(file, "utf8");
+    checkSkillBudgets(file, text, skillDescription(text), add);
+  }
   let listing = 0, count = 0, hidden = 0;
   let firstDir = "";
   for (const base of SKILL_DIRS) {
@@ -909,13 +932,7 @@ function checkSkills(root, isIgnored, add) {
         count++;
         listing += tokensOf(d.name + desc) + LISTING_ENTRY_TOKENS;
       }
-      if (desc.length > SKILL_DESCRIPTION_MAX) {
-        add(file, 0, "warn", `skill description is ${desc.length} chars > ${SKILL_DESCRIPTION_MAX} -> it is listed in every session; say what the skill does and when in a sentence or two, and move trigger catalogues into the body`);
-      }
-      const t = tokensOf(text);
-      if (t > SKILL_BODY_TOKEN_WARN) {
-        add(file, 0, "warn", `SKILL.md ~${t} tokens > ${SKILL_BODY_TOKEN_WARN} -> it loads whole when invoked and only its first ~${SKILL_BODY_TOKEN_WARN} tokens survive a compaction; put the rules first and move reference detail into references/ files`);
-      }
+      checkSkillBudgets(file, text, desc, add);
     }
   }
   let workflows = 0;
@@ -952,8 +969,10 @@ function checkSkills(root, isIgnored, add) {
   }
 }
 function checkRootImport(file, hasContextDir, add) {
-  if (!hasContextDir)
+  if (!hasContextDir) {
+    add(file, 0, "warn", "no context/ index -> nothing lazy-loads yet; run soel-context setup to create context/index.md and import it here");
     return;
+  }
   if (!/^@context\/index\.md\s*$/m.test(readFileSync4(file, "utf8"))) {
     add(file, 0, "error", 'root CLAUDE.md must contain the line "@context/index.md"');
   }
@@ -1068,6 +1087,13 @@ function walkIndexTree(root) {
   if (existsSync4(join4(root, ROOT_INDEX)))
     visit(ROOT_INDEX, 0);
   return tree;
+}
+function listMarkdown(dir) {
+  try {
+    return readdirSync2(dir).filter((f) => f.endsWith(".md")).sort().map((f) => join4(dir, f));
+  } catch {
+    return [];
+  }
 }
 function listContextFiles(root, dir, acc = []) {
   let entries;
@@ -1267,12 +1293,14 @@ function checkContext(root, opts = {}) {
   checkStacks(root, colocated, add);
   checkSkills(root, isIgnored, add);
   checkDeadPaths(root, docs, add);
-  checkCrossFileDuplicates(root, docs, add);
+  const skillDocs = publishedSkills(root, isIgnored).flatMap((f) => [f, ...listMarkdown(join4(dirname3(f), "references"))]);
+  checkCrossFileDuplicates(root, [...docs, ...skillDocs], add);
   if (opts.symbols)
     checkDeadSymbols(root, docs, add);
   const only = opts.only?.length ? new Set(opts.only.map((f) => relative3(root, resolve(root, f)))) : null;
   const shown = only ? findings.filter((f) => only.has(f.file)) : findings;
-  return { findings: shown, entries: entryCount, indexes: indexCount, fixed, ignored };
+  const fixable = findings.filter((f) => f.msg.startsWith("@context/index.md should be the last line")).length;
+  return { findings: shown, entries: entryCount, indexes: indexCount, fixed, fixable, ignored };
 }
 function corpusDocs(root, ignore) {
   const isIgnored = makeIsIgnored(loadIgnore(root, ignore));
@@ -2260,8 +2288,8 @@ function runCheck(root, args, json) {
     }
     console.log(`
 ${plural2(result.entries, "index entry", "index entries")}${result.indexes > 1 ? ` across ${result.indexes} indexes` : ""}; ${errs} error(s), ${warns} warning(s)`);
-    if (errs > 0 && !fix) {
-      console.log("Run with --fix to auto-correct mechanical violations, then resolve the rest by hand.");
+    if (result.fixable > 0 && !fix) {
+      console.log("Run with --fix to move the @context/index.md import to the last line.");
     }
   }
   if (errs > 0)

@@ -18,7 +18,7 @@ Curate the repo's lazy-loaded knowledge: a minimal root `CLAUDE.md`, one eager `
 - Index entries MUST be bare paths (no `@` prefix). `@` makes them eager and defeats the design.
 - Each index entry - in the root index and in every sub-index - MUST have a "Use when:" trigger naming specific situations, not a topic label and not a catch-all ("navigating the repo", "overview").
 - NEVER tell the agent to read ahead ("when in doubt, read it", "always read"). A doc loads only when its trigger matches the task.
-- Budget what loads in tokens, not lines (§Load budgets). A line budget met by packing paragraphs onto 1,000-char lines is not met.
+- Budget what loads in tokens, not lines (§Load budgets).
 - Only edit `context/`, `CLAUDE.md` (root + colocated), and - with per-item approval - project skills, repo code/scripts/hooks for a rung 1-2 fix (`references/reflect-heuristics.md`), the user's own machine and agent config for a source fix (back up the file first, verify it took), and the user's global instruction file for personal preferences. NEVER edit `CLAUDE.local.md`, and never change someone else's repo or system - give its owner a change request and record it pending.
 - All generated text MUST follow `references/formatting.md`.
 - Before declaring done, `soel-context check` MUST pass with zero errors (`references/validation.md`).
@@ -29,7 +29,7 @@ Curate the repo's lazy-loaded knowledge: a minimal root `CLAUDE.md`, one eager `
 
     node <this-skill-dir>/scripts/soel-context.mjs <cmd>
 
-- `<this-skill-dir>` is the directory this SKILL.md was loaded from (e.g. `.claude/skills/soel-context`, `.agents/skills/soel-context`, or a plugin install path). Resolve it once, then reuse it.
+- `<this-skill-dir>` is the directory this SKILL.md was loaded from (e.g. `.claude/skills/soel-context`, `.agents/skills/soel-context`, or a plugin install path).
 - It scans the git toplevel of the current directory; `--target <path>` points it elsewhere. `--json` gives machine-readable output.
 - NEVER reimplement a check by hand when the script can run it. If Node is unavailable, say so and fall back to the prose rules, flagging the pass as unvalidated.
 
@@ -86,7 +86,7 @@ Retroactively sweep the EXISTING corpus. `reflect` distills THIS session forward
 Refactor a project's CLAUDE.md into: minimal root, one eager index, on-demand topic docs.
 
 1. **Audit.** Read the existing `CLAUDE.md` and any `@import`s. Flag: contradictions (ask the user to resolve before continuing); filler (vague platitudes, tautologies, linter-handled rules, things Claude already knows); inlined domain content (auth, framework, schema deep dives belong in `context/<topic>.md`).
-2. **Create the index shell FIRST.** If `context/index.md` doesn't exist, write it with a `# Context index` title and this directive, and no entries: `IMPORTANT: Read an entry only when your task matches its "Use when". Don't read ahead.` `soel-context scaffold` adds entries INTO an existing index and refuses without one.
+2. **Create the index shell FIRST.** If `context/index.md` doesn't exist, write it with a `# Context index` title and this directive, and no entries: `IMPORTANT: Read an entry only when your task matches its "Use when". Don't read ahead.` `soel-context scaffold` adds entries INTO an existing index and refuses without one. Add `@context/index.md` as the last line of root `CLAUDE.md` in the same step.
 3. **Extract + index.** Move (never copy) each domain section into `context/<topic>.md` per §Moving content, with `soel-context scaffold <topic> "<Use-when trigger>"`, then fill the body. Domain vocabulary goes to the glossary and design rationale that passes the three tests to decision records (`references/glossary-and-decisions.md`). Each file: self-contained, single-purpose, with a clear "when would I need this?" answer - if there isn't one, it shouldn't be its own file. See `references/topic-example.md`. Fold topic-specific keywords (frameworks, error codes, file patterns) into each trigger. A repo overview is not a topic: its few always-needed lines stay in `CLAUDE.md`, and the rest goes to docs with specific triggers. Content whose best trigger is "every task" or "any change" is universal: keep it at root (`references/claude-md-structure.md` -> Keep at root).
 4. **Curate CLAUDE.md.** Structure per `references/claude-md-structure.md`: identity, commands, architecture sketch, workflow, constraints, `@context/index.md`. Flag bloat for removal; flag universal content that was mistakenly extracted.
 5. **Verify.** No contradictions; each topic doc self-contained; every entry has a specific trigger; all paths resolve; nothing at root would fire on "every task" only by accident. Run `soel-context check` and resolve every error before declaring done.
