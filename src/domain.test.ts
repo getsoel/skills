@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -190,4 +191,18 @@ test("a doc whose own Use when line differs from its index entry is flagged", ()
   expect(findings("warn").some((f) => f.msg.includes("differs from its entry"))).toBe(false);
   writeFileSync(join(root, "context", "sandbox.md"), "# Sandbox\n\nUse when: something else entirely\n\nBody about the payment sandbox.\n");
   expect(findings("warn").some((f) => f.file === "context/sandbox.md" && f.msg.includes("differs from its entry"))).toBe(true);
+});
+
+test("a root glossary's avoided words are flagged in published skills by default, and in source files with terms", () => {
+  addTerm(root, "Customer", "A person or organization that places an order.", { avoid: ["client"] });
+  mkdirSync(join(root, "skills", "s", "references"), { recursive: true });
+  writeFileSync(join(root, "skills", "s", "SKILL.md"), "---\nname: s\ndescription: d\n---\n\nAsk the client first.\n");
+  writeFileSync(join(root, "skills", "s", "references", "r.md"), "# R\n\nEvery client pays.\n");
+  mkdirSync(join(root, "src"));
+  writeFileSync(join(root, "src", "a.ts"), "// bill the client\nexport const x = 1;\n");
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  execFileSync("git", ["add", "-A"], { cwd: root });
+  const avoid = (opts = {}) => checkContext(root, opts).findings.filter((f) => f.msg.includes("_Avoid_")).map((f) => f.file).sort();
+  expect(avoid()).toEqual(["skills/s/SKILL.md", "skills/s/references/r.md"]);
+  expect(avoid({ terms: true })).toEqual(["skills/s/SKILL.md", "skills/s/references/r.md", "src/a.ts"]);
 });

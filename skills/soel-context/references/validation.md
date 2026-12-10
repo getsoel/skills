@@ -7,6 +7,7 @@
 - Exit 0 = clean (warnings allowed); exit 1 = errors remain - keep fixing.
 - `--quiet` prints only errors (warnings are still counted) - use it when wiring the check into a commit hook or CI.
 - `--file <path>` reports findings for that doc only (repeatable); the whole corpus is still read, so cross-file checks stay correct. The doc-edit hook uses it.
+- `--terms` adds the root glossary's avoided words in tracked source files (comments, strings, multi-word names). Single words collide with ordinary identifiers, so it is an audit aid, not a gate.
 - `--symbols` adds the dead-identifier check (below). It reads every tracked source file, so it is an audit aid, not a commit gate.
 - Exclude foreign instruction files (legacy/demo/vendored `CLAUDE.md` the repo doesn't own): add literal paths (no globs) to a `.contextignore` at the repo root, one per line - e.g. `_legacy`, `expo/sports`. A bare name matches that dir/file at any depth; a path with a `/` anchors to the root and skips it plus anything beneath. Use `--ignore <a,b>` for one-offs. Ignore only files you don't author - never to silence real violations in your own corpus.
 
@@ -49,7 +50,7 @@ Hygiene:
 
 Domain model (`references/glossary-and-decisions.md`):
 
-- A word a glossary lists under `_Avoid_:` used in the prose of a doc that glossary covers (the root glossary covers every doc; an area glossary covers its area). Code spans and fences are skipped; plurals match
+- A word a glossary lists under `_Avoid_:` used in the prose of a doc that glossary covers (the root glossary covers every doc, published skills and their references included; an area glossary covers its area). Code spans and fences are skipped; plurals match
 - A glossary definition over two sentences, or fenced code in a glossary
 - A decision record with no body
 - A doc's own "Use when:" line that differs from its index entry's trigger

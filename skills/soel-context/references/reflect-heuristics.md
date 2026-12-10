@@ -111,7 +111,7 @@ Ask two questions: "what trigger would fire this?" then "does it live under a sp
 - Cross-cutting, new domain -> auto-create `context/<topic>.md`, propose filename from the dominant keyword
 - Universal -> CLAUDE.md, in the appropriate section per `references/claude-md-structure.md`
 
-## Naming new topic files
+## Naming new topic docs
 
 - Single word when possible: `auth.md`, `database.md`, `testing.md`
 - Hyphenate only when necessary: `feature-flags.md`, not `featureFlags.md` or `feature_flags.md`

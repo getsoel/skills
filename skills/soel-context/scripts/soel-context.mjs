@@ -6,7 +6,7 @@ import { existsSync as existsSync9, realpathSync } from "node:fs";
 import { resolve as resolve3 } from "node:path";
 
 // src/check.ts
-import { existsSync as existsSync4, readFileSync as readFileSync4, readdirSync as readdirSync2, statSync as statSync2, writeFileSync } from "node:fs";
+import { existsSync as existsSync4, readFileSync as readFileSync4, readdirSync as readdirSync2, statSync as statSync3, writeFileSync } from "node:fs";
 import { basename as basename2, dirname as dirname3, join as join4, relative as relative3, resolve } from "node:path";
 
 // src/glob.ts
@@ -278,6 +278,18 @@ function checkCrossFileDuplicates(root, files, add) {
 var SYMBOL = /^(?:[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*)$/;
 var SOURCE_EXT = /\.(?:[cm]?[jt]sx?|json|ya?ml|cue|sql|sh|py|go|rs|rb|java|kt|swift|css|scss|html|vue|svelte|toml|graphql)$/;
 var MAX_SOURCE_BYTES = 2000000;
+function trackedSourceFiles(root) {
+  try {
+    return execFileSync("git", ["ls-files", "-z"], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"]
+    }).split("\x00").filter((f) => SOURCE_EXT.test(f));
+  } catch {
+    return null;
+  }
+}
 function symbolRefs(line) {
   const out = [];
   for (const sentence of line.split(/(?<=[.!?])\s+(?=[A-Z`*(])/)) {
@@ -293,17 +305,9 @@ function symbolRefs(line) {
   return out;
 }
 function sourceIdentifiers(root) {
-  let files;
-  try {
-    files = execFileSync("git", ["ls-files", "-z"], {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 256 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "ignore"]
-    }).split("\x00").filter((f) => SOURCE_EXT.test(f));
-  } catch {
+  const files = trackedSourceFiles(root);
+  if (!files)
     return null;
-  }
   const ids = new Set;
   for (const f of files) {
     let text;
@@ -376,7 +380,7 @@ function makeIsIgnored(ignore) {
 }
 
 // src/domain.ts
-import { existsSync as existsSync3, readFileSync as readFileSync3, readdirSync } from "node:fs";
+import { existsSync as existsSync3, readFileSync as readFileSync3, readdirSync, statSync as statSync2 } from "node:fs";
 import { basename, dirname as dirname2, join as join3, relative as relative2 } from "node:path";
 var GLOSSARY_FILE = "glossary.md";
 var DECISIONS_DIR = "decisions";
@@ -482,7 +486,7 @@ function checkDecisions(root, decisions, add) {
 }
 var escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var prose = (line) => line.replace(/`[^`]*`/g, " ");
-function checkAvoidedTerms(root, glossaries, docs, add) {
+function avoidRules(root, glossaries) {
   const rules = [];
   for (const rel of glossaries) {
     for (const t of parseGlossary(readFileSync3(join3(root, rel), "utf8"))) {
@@ -491,6 +495,11 @@ function checkAvoidedTerms(root, glossaries, docs, add) {
       }
     }
   }
+  return rules;
+}
+var avoidMessage = (r) => `"${r.word}" is listed under _Avoid_ for **${r.term}** in ${r.glossary} -> say ${r.term}`;
+function checkAvoidedTerms(root, glossaries, docs, add) {
+  const rules = avoidRules(root, glossaries);
   if (!rules.length)
     return;
   for (const file of docs) {
@@ -520,7 +529,33 @@ function checkAvoidedTerms(root, glossaries, docs, add) {
         if (reported.has(key) || !r.re.test(p))
           continue;
         reported.add(key);
-        add(file, i + 1, "warn", `"${r.word}" is listed under _Avoid_ for **${r.term}** in ${r.glossary} -> say ${r.term}`);
+        add(file, i + 1, "warn", avoidMessage(r));
+      }
+    });
+  }
+}
+function checkAvoidedTermsInSource(root, glossaries, add) {
+  const rules = avoidRules(root, glossaries.filter((g) => dirname2(g) === "context"));
+  if (!rules.length)
+    return;
+  for (const rel of trackedSourceFiles(root) ?? []) {
+    const file = join3(root, rel);
+    let text;
+    try {
+      if (statSync2(file).size > MAX_SOURCE_BYTES)
+        continue;
+      text = readFileSync3(file, "utf8");
+    } catch {
+      continue;
+    }
+    const reported = new Set;
+    text.split(`
+`).forEach((line, i) => {
+      for (const r of rules) {
+        if (reported.has(r.word) || !r.re.test(line))
+          continue;
+        reported.add(r.word);
+        add(file, i + 1, "warn", avoidMessage(r));
       }
     });
   }
@@ -800,7 +835,7 @@ function checkStacks(root, colocated, add) {
       dir = dirname3(dir);
     }
     if (stack.length > 1 && total > STACK_TOKEN_WARN) {
-      add(file, 0, "warn", `loads with ${plural(stack.length - 1, "ancestor CLAUDE.md", "ancestor CLAUDE.md files")} (${stack.slice(1).join(", ")}) for ~${total} tokens > ${STACK_TOKEN_WARN} -> slim the stack; move detail into context/ docs rather than another nested CLAUDE.md`);
+      add(file, 0, "warn", `loads with ${plural(stack.length - 1, "ancestor CLAUDE.md", "ancestor CLAUDE.md files")} (${stack.slice(1).join(", ")}) for ~${total} tokens > ${STACK_TOKEN_WARN} -> slim the stack; move detail into context/ docs rather than another colocated CLAUDE.md`);
     }
   }
 }
@@ -1239,7 +1274,7 @@ function checkContext(root, opts = {}) {
   const isIgnored = makeIsIgnored(loadIgnore(root, opts.ignore));
   const ignored = { files: 0, dirs: 0 };
   const contextDir = join4(root, "context");
-  const hasContextDir = existsSync4(contextDir) && statSync2(contextDir).isDirectory();
+  const hasContextDir = existsSync4(contextDir) && statSync3(contextDir).isDirectory();
   const colocated = [];
   const docs = [];
   for (const file of walk(root, root, [], isIgnored, ignored)) {
@@ -1264,6 +1299,7 @@ function checkContext(root, opts = {}) {
       fixed += checkRootOrder(file, add, opts.fix ?? false);
     }
   }
+  const skillDocs = publishedSkills(root, isIgnored).flatMap((f) => [f, ...listMarkdown(join4(dirname3(f), "references"))]);
   let entryCount = 0;
   let indexCount = 0;
   if (hasContextDir) {
@@ -1281,7 +1317,9 @@ function checkContext(root, opts = {}) {
     for (const rel of glossaries)
       checkGlossary(root, rel, add);
     checkDecisions(root, decisions, add);
-    checkAvoidedTerms(root, glossaries, docs, add);
+    checkAvoidedTerms(root, glossaries, [...docs, ...skillDocs], add);
+    if (opts.terms)
+      checkAvoidedTermsInSource(root, glossaries, add);
     const rootClaude = join4(root, "CLAUDE.md");
     if (existsSync4(rootClaude) && existsSync4(indexFile)) {
       const t = approxTokens(rootClaude) + approxTokens(indexFile);
@@ -1293,7 +1331,6 @@ function checkContext(root, opts = {}) {
   checkStacks(root, colocated, add);
   checkSkills(root, isIgnored, add);
   checkDeadPaths(root, docs, add);
-  const skillDocs = publishedSkills(root, isIgnored).flatMap((f) => [f, ...listMarkdown(join4(dirname3(f), "references"))]);
   checkCrossFileDuplicates(root, [...docs, ...skillDocs], add);
   if (opts.symbols)
     checkDeadSymbols(root, docs, add);
@@ -1314,7 +1351,7 @@ function loadIndexTree(root) {
 }
 
 // src/footguns.ts
-import { existsSync as existsSync5, readdirSync as readdirSync3, readFileSync as readFileSync5, statSync as statSync3 } from "node:fs";
+import { existsSync as existsSync5, readdirSync as readdirSync3, readFileSync as readFileSync5, statSync as statSync4 } from "node:fs";
 import { join as join5, relative as relative4 } from "node:path";
 var PRUNE2 = new Set([
   "node_modules",
@@ -1441,7 +1478,7 @@ function scan(root, file) {
   }));
 }
 function findFootguns(root, opts = {}) {
-  if (!existsSync5(root) || !statSync3(root).isDirectory()) {
+  if (!existsSync5(root) || !statSync4(root).isDirectory()) {
     throw new Error(`not a directory: ${root}`);
   }
   const isIgnored = makeIsIgnored(loadIgnore(root, opts.ignore));
@@ -1465,7 +1502,7 @@ function findFootguns(root, opts = {}) {
 }
 
 // src/gather.ts
-import { existsSync as existsSync6, readdirSync as readdirSync4, readFileSync as readFileSync6, statSync as statSync4 } from "node:fs";
+import { existsSync as existsSync6, readdirSync as readdirSync4, readFileSync as readFileSync6, statSync as statSync5 } from "node:fs";
 import { homedir } from "node:os";
 import { join as join6 } from "node:path";
 function encodeProjectPath(absPath) {
@@ -1492,7 +1529,7 @@ function newestSession(cwd) {
     const full = join6(dir, entry);
     let mtime;
     try {
-      mtime = statSync4(full).mtimeMs;
+      mtime = statSync5(full).mtimeMs;
     } catch {
       continue;
     }
@@ -1928,7 +1965,7 @@ function owningIndex(root, rawArea) {
   const indexRel = `${dirRel}/index.md`;
   const indexFile = join8(root, indexRel);
   if (!existsSync8(indexFile)) {
-    throw new Error(area ? `no ${indexRel} under ${root} - create the area index and list it from a parent index first (scaffold adds INTO an existing index)` : `no context/index.md under ${root} - create it first with a "# Context index" title and an IMPORTANT directive line - e.g. "IMPORTANT: Read an entry only when your task matches its Use when. Don't read ahead." (scaffold adds entries INTO an existing index)`);
+    throw new Error(area ? `no ${indexRel} under ${root} - create the sub-index and list it from a parent index first (scaffold adds INTO an existing index)` : `no context/index.md under ${root} - create it first with a "# Context index" title and an IMPORTANT directive line - e.g. "IMPORTANT: Read an entry only when your task matches its Use when. Don't read ahead." (scaffold adds entries INTO an existing index)`);
   }
   return { area, dirRel, indexRel, indexFile };
 }
@@ -2184,6 +2221,7 @@ Commands:
                            [--quiet] print errors only (for commit hooks and CI)
                            [--file <path>] report findings for this doc only (repeatable)
                            [--symbols] also flag backticked identifiers no source file contains
+                           [--terms] also flag a glossary's avoided words in tracked source files
   verify                 List the corpus's verify: anchors; --run executes the read-only ones and
                          reports conform / drift / broken / unchecked (exit 1 on drift or broken)
   scaffold <name> "<Use when trigger>"
@@ -2269,6 +2307,7 @@ function runCheck(root, args, json) {
     fix,
     ignore: list(args, "--ignore"),
     symbols: has(args, "--symbols"),
+    terms: has(args, "--terms"),
     only: list(args, "--file")
   });
   const errs = result.findings.filter((f) => f.sev === "error").length;

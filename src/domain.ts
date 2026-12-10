@@ -2,7 +2,8 @@
 // records (why the code is built the way it is). Both live under context/ so the index tree,
 // the orphan check and the load budgets cover them like any other doc.
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { MAX_SOURCE_BYTES, trackedSourceFiles } from "./drift";
 import { basename, dirname, join, relative } from "node:path";
 
 type AddFn = (file: string, line: number, sev: "error" | "warn", msg: string) => void;
@@ -134,7 +135,7 @@ const prose = (line: string): string => line.replace(/`[^`]*`/g, " ");
 
 // A glossary's avoided words apply to the docs in its own directory and below: the root
 // glossary to the whole corpus, an area glossary to that area. A glossary never flags itself.
-export function checkAvoidedTerms(root: string, glossaries: string[], docs: string[], add: AddFn): void {
+function avoidRules(root: string, glossaries: string[]): AvoidRule[] {
   const rules: AvoidRule[] = [];
   for (const rel of glossaries) {
     for (const t of parseGlossary(readFileSync(join(root, rel), "utf8"))) {
@@ -143,6 +144,13 @@ export function checkAvoidedTerms(root: string, glossaries: string[], docs: stri
       }
     }
   }
+  return rules;
+}
+
+const avoidMessage = (r: AvoidRule): string => `"${r.word}" is listed under _Avoid_ for **${r.term}** in ${r.glossary} -> say ${r.term}`;
+
+export function checkAvoidedTerms(root: string, glossaries: string[], docs: string[], add: AddFn): void {
+  const rules = avoidRules(root, glossaries);
   if (!rules.length) return;
   for (const file of docs) {
     const rel = relative(root, file).split("\\").join("/");
@@ -163,7 +171,32 @@ export function checkAvoidedTerms(root: string, glossaries: string[], docs: stri
         const key = `${r.glossary}:${r.word}`;
         if (reported.has(key) || !r.re.test(p)) continue;
         reported.add(key);
-        add(file, i + 1, "warn", `"${r.word}" is listed under _Avoid_ for **${r.term}** in ${r.glossary} -> say ${r.term}`);
+        add(file, i + 1, "warn", avoidMessage(r));
+      }
+    });
+  }
+}
+
+// The root glossary's avoided words in tracked source files: comments, strings and multi-word
+// identifiers. Opt-in, because single words collide with ordinary identifiers.
+export function checkAvoidedTermsInSource(root: string, glossaries: string[], add: AddFn): void {
+  const rules = avoidRules(root, glossaries.filter((g) => dirname(g) === "context"));
+  if (!rules.length) return;
+  for (const rel of trackedSourceFiles(root) ?? []) {
+    const file = join(root, rel);
+    let text: string;
+    try {
+      if (statSync(file).size > MAX_SOURCE_BYTES) continue;
+      text = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    const reported = new Set<string>();
+    text.split("\n").forEach((line, i) => {
+      for (const r of rules) {
+        if (reported.has(r.word) || !r.re.test(line)) continue;
+        reported.add(r.word);
+        add(file, i + 1, "warn", avoidMessage(r));
       }
     });
   }

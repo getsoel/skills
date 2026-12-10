@@ -5,7 +5,7 @@ import { isIndexPath, parseIndexEntries, type IndexEntry } from "./index-entry";
 import { ANCHOR_LABEL_RE } from "./vocabulary";
 import { checkCrossFileDuplicates, checkDeadPaths, checkDeadSymbols } from "./drift";
 import { loadIgnore, makeIsIgnored } from "./ignore";
-import { checkAvoidedTerms, checkDecisions, checkGlossary, domainFiles } from "./domain";
+import { checkAvoidedTerms, checkAvoidedTermsInSource, checkDecisions, checkGlossary, domainFiles } from "./domain";
 
 export interface ContextFinding {
   file: string;
@@ -24,6 +24,9 @@ export interface ContextOptions {
   /** Also flag backticked code identifiers no tracked source file contains. Reads every
    * source file, and names of other systems' APIs show up too - an audit aid, not a gate. */
   symbols?: boolean;
+  /** Also flag a root glossary's avoided words in tracked source files. Single words collide
+   * with ordinary identifiers - an audit aid, not a gate. */
+  terms?: boolean;
   /** Report findings for these repo-relative files only. The whole corpus is still read, so
    * cross-file checks (duplicates, orphans) stay correct. */
   only?: string[];
@@ -281,7 +284,7 @@ function checkStacks(root: string, colocated: string[], add: AddFn): void {
       dir = dirname(dir);
     }
     if (stack.length > 1 && total > STACK_TOKEN_WARN) {
-      add(file, 0, "warn", `loads with ${plural(stack.length - 1, "ancestor CLAUDE.md", "ancestor CLAUDE.md files")} (${stack.slice(1).join(", ")}) for ~${total} tokens > ${STACK_TOKEN_WARN} -> slim the stack; move detail into context/ docs rather than another nested CLAUDE.md`);
+      add(file, 0, "warn", `loads with ${plural(stack.length - 1, "ancestor CLAUDE.md", "ancestor CLAUDE.md files")} (${stack.slice(1).join(", ")}) for ~${total} tokens > ${STACK_TOKEN_WARN} -> slim the stack; move detail into context/ docs rather than another colocated CLAUDE.md`);
     }
   }
 }
@@ -548,7 +551,7 @@ const ROOT_INDEX = "context/index.md";
 export interface TreeEntry extends IndexEntry {
   /** Repo-relative path of the index that lists this entry. */
   index: string;
-  /** 0 for context/index.md, 1 for an area index it lists, and so on. */
+  /** 0 for context/index.md, 1 for a sub-index it lists, and so on. */
   depth: number;
 }
 
@@ -760,6 +763,7 @@ export function checkContext(root: string, opts: ContextOptions = {}): ContextRe
     }
   }
 
+  const skillDocs = publishedSkills(root, isIgnored).flatMap((f) => [f, ...listMarkdown(join(dirname(f), "references"))]);
   let entryCount = 0;
   let indexCount = 0;
   if (hasContextDir) {
@@ -776,7 +780,8 @@ export function checkContext(root: string, opts: ContextOptions = {}): ContextRe
     const { glossaries, decisions } = domainFiles(listContextFiles(root, contextDir));
     for (const rel of glossaries) checkGlossary(root, rel, add);
     checkDecisions(root, decisions, add);
-    checkAvoidedTerms(root, glossaries, docs, add);
+    checkAvoidedTerms(root, glossaries, [...docs, ...skillDocs], add);
+    if (opts.terms) checkAvoidedTermsInSource(root, glossaries, add);
     const rootClaude = join(root, "CLAUDE.md");
     if (existsSync(rootClaude) && existsSync(indexFile)) {
       const t = approxTokens(rootClaude) + approxTokens(indexFile);
@@ -789,7 +794,6 @@ export function checkContext(root: string, opts: ContextOptions = {}): ContextRe
   checkStacks(root, colocated, add);
   checkSkills(root, isIgnored, add);
   checkDeadPaths(root, docs, add);
-  const skillDocs = publishedSkills(root, isIgnored).flatMap((f) => [f, ...listMarkdown(join(dirname(f), "references"))]);
   checkCrossFileDuplicates(root, [...docs, ...skillDocs], add);
   if (opts.symbols) checkDeadSymbols(root, docs, add);
 

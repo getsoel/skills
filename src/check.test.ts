@@ -125,7 +125,7 @@ test("a fenced code block in CLAUDE.md warns; a topic doc is exempt", () => {
   expect(fenced.some((f) => f.file.includes("t.md"))).toBe(false);
 });
 
-// Nested indexes: the root index lists `context/<area>/index.md`, which lists that area's docs.
+// Sub-indexes: the root index lists `context/<area>/index.md`, which lists that area's docs.
 
 function nested(): void {
   writeFileSync(join(root, "CLAUDE.md"), "# repo\n\n@context/index.md\n");
@@ -139,7 +139,7 @@ function nested(): void {
   writeFileSync(join(root, "context", "payments", "stripe.md"), "# Stripe\n\nstripe webhooks.\n");
 }
 
-test("nested: a root index -> area index -> docs corpus passes", () => {
+test("nested: a root index -> sub-index -> docs corpus passes", () => {
   nested();
   expect(errs(checkContext(root))).toHaveLength(0);
 });
@@ -151,7 +151,7 @@ test("nested: a doc in an area dir that no index lists is an orphan", () => {
   expect(e.some((f) => f.file === "context/payments/stray.md" && f.msg.includes("not referenced"))).toBe(true);
 });
 
-test("nested: an area index the root never lists is an orphan, and so are its docs", () => {
+test("nested: a sub-index the root never lists is an orphan, and so are its docs", () => {
   nested();
   mkdirSync(join(root, "context", "lost"));
   writeFileSync(join(root, "context", "lost", "index.md"), "- `context/lost/doc.md` - Use when: lost things\n");
@@ -268,7 +268,7 @@ test("paragraphs packed onto long lines warn in CLAUDE.md, not in a topic doc", 
   expect(long[0]!.msg).toContain("1 line(s)");
 });
 
-test("a stack of nested CLAUDE.md files over budget warns at the deepest file", () => {
+test("a stack of colocated CLAUDE.md files over budget warns at the deepest file", () => {
   indexed();
   mkdirSync(join(root, "svc", "payments"), { recursive: true });
   writeFileSync(join(root, "svc", "CLAUDE.md"), prose(9000));
@@ -279,7 +279,7 @@ test("a stack of nested CLAUDE.md files over budget warns at the deepest file", 
   expect(stack[0]!.msg).toContain("(svc)");
 });
 
-test("small nested CLAUDE.md files do not warn as a stack", () => {
+test("small colocated CLAUDE.md files do not warn as a stack", () => {
   indexed();
   mkdirSync(join(root, "svc", "payments"), { recursive: true });
   writeFileSync(join(root, "svc", "CLAUDE.md"), prose(3000));
