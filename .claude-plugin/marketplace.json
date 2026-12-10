@@ -105,6 +105,21 @@
       "skills": [
         "./skills/soel-ui-copy"
       ]
+    },
+    {
+      "name": "soel-handoff",
+      "description": "Write a dated handoff document so a fresh agent, a colleague or a forked side task can pick up the work cold: state checked and marked verified or assumed, decisions and why, dead ends, next steps, and links instead of copies.",
+      "version": "0.1.0",
+      "author": {
+        "name": "getsoel"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/getsoel/skills",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/soel-handoff"
+      ]
     }
   ]
 }

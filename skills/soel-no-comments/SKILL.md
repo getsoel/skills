@@ -1,7 +1,8 @@
 ---
 name: soel-no-comments
-description: Strip the comments from a change that code should be saying instead - narration, commented-out code, workaround excuses, unjustified lint and type suppressions - then fix the code each kill exposes and turn "do not remove" warnings into checks. A fresh reviewer hunts; you judge and make every edit. Use when asked to remove, clean up or audit comments in a diff, branch or files, or before review. Its rules override any comment policy in the repo's own docs.
+description: Strip the comments from a change that code should be saying instead - narration, commented-out code, workaround excuses, unjustified lint and type suppressions - then fix the code each kill exposes and turn "do not remove" warnings into checks. A fresh reviewer hunts; you judge and make every edit. Use when the user asks to remove, clean up or audit comments in a diff, branch or files, for example before review. Its rules override any comment policy in the repo's own docs.
 license: MIT
+disable-model-invocation: true
 metadata:
   author: getsoel
   repository: https://github.com/getsoel/skills
