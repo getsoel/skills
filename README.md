@@ -4,10 +4,10 @@ Agent skills from getsoel. Every skill follows the [Agent Skills spec](https://a
 
 | Skill | What it does |
 | --- | --- |
-| [`soel-context`](skills/soel-context/SKILL.md) | Keeps a repo's lazy-loaded `CLAUDE.md` + `context/index.md` knowledge anchored and honest. Captures session learnings, refactors a bloated `CLAUDE.md`, audits documented footguns, and validates the result with a bundled checker. |
-| [`soel-explore`](skills/soel-explore/SKILL.md) | Thinks a change through before planning it. Reads the code first, then interviews you in rounds about the decisions only you can make, each with a recommended answer, and plays back a shared understanding. Read-only. |
+| [`soel-context`](skills/soel-context/SKILL.md) | Keeps a repo's lazy-loaded `CLAUDE.md` + `context/index.md` knowledge anchored and honest: topic docs, a glossary of domain terms and decision records. Captures session learnings, refactors a bloated `CLAUDE.md`, audits documented footguns, and validates the result with a bundled checker. |
+| [`soel-explore`](skills/soel-explore/SKILL.md) | Thinks a change through before planning it. Reads the code first, then interviews you in rounds about the decisions only you can make, each with a recommended answer, and plays back a shared understanding, then offers to record the terms and decisions it settled. Changes no code. |
 | [`soel-plan`](skills/soel-plan/SKILL.md) | Turns an agreed change into a decision-complete implementation plan: small testable units with exact files, interfaces, tests and verification, checked against the requirements before anyone builds. Plans only. |
-| [`soel-no-comments`](skills/soel-no-comments/SKILL.md) | Strips comments from a change that the code should be saying instead, fixes the code each one covered for, and offers to turn "do not remove" warnings into checks. A fresh reviewer hunts; the agent judges and fixes. Adapted from [pstack](https://github.com/cursor/plugins/tree/main/pstack)'s `no-comments`. |
+| [`soel-no-comments`](skills/soel-no-comments/SKILL.md) | Strips comments from a change that the code should be saying instead, fixes the code each one covered for, turns "do not remove" warnings into checks, and moves deliberate design choices into decision records. A fresh reviewer hunts; the agent judges and fixes. Adapted from [pstack](https://github.com/cursor/plugins/tree/main/pstack)'s `no-comments`. |
 
 ## Install
 
@@ -55,9 +55,11 @@ node .claude/skills/soel-context/scripts/soel-context.mjs check --quiet
 
 | Command | Does |
 | --- | --- |
-| `check` | Validates the corpus: orphans, dangling pointers, eager `@` imports, missing "Use when:" triggers, line and token budgets, trigger overlap and drift. Also flags load cost: read-ahead directives, broad triggers, stacked nested `CLAUDE.md` files, oversized project skill and workflow descriptions, the size of the skill/workflow listing, and oversized skill bodies. Exits 1 on errors. |
+| `check` | Validates the corpus: orphans, dangling pointers, eager `@` imports, missing "Use when:" triggers, line and token budgets, trigger overlap and drift, glossary and decision-record format, and words a glossary says to avoid. Also flags load cost: read-ahead directives, broad triggers, stacked nested `CLAUDE.md` files, oversized project skill and workflow descriptions, the size of the skill/workflow listing, and oversized skill bodies. Exits 1 on errors. |
 | `ls` | Lists the index tree |
 | `scaffold <name> "<trigger>"` | Creates a topic doc and wires its index entry |
+| `term "<Term>" "<definition>"` | Adds a term to `context/glossary.md`, creating it and its index entry on the first term |
+| `decision "<title>" "<trigger>"` | Creates the next numbered decision record in `context/decisions/` and wires its entry |
 | `footguns` | Lists documented footguns, ranked |
 | `gather` | Digests the current Claude Code session transcript for `reflect`, marking failures seen in earlier sessions (`--backfill` seeds that ledger) |
 

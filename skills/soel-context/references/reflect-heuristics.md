@@ -18,6 +18,7 @@ Rules for picking what to keep from a session, where to put it, and what to drop
 - Anything a linter, formatter, or type checker enforces
 - Style preferences with no functional consequence
 - A code-comment policy that conflicts with `soel-no-comments` (its rules are the default stance on comments: delete what the code can say, turn constraints into checks)
+- What a deleted code comment said - it goes into the code, a check or a decision record, never prose in `context/` or `CLAUDE.md`
 - Content the codebase already makes obvious (imports, file layout, naming)
 - Incident retellings, rollout and fix logs, "previously it was" history - keep the rule the incident taught, drop the story (git keeps it)
 - A rule another doc already states - point to it (`references/formatting.md` -> "One home per fact")
@@ -84,7 +85,8 @@ Every keeper is one of two kinds:
 Write every kept finding in one of these shapes - each leads with the claim, carries its `why:` where the reason isn't obvious, and (when drift-prone) rides an anchor from the canonical anchor vocabulary (`references/anchored-claims.md`). Reuse the shape; don't free-form prose.
 
 - **Convention** -> one line, prohibition + alternative: "Always X / Never Y, prefer Z." Add a `why:` only when the reason isn't obvious from the rule.
-- **Decision** -> the choice + `why:` (the forces/precedent), optionally its consequence or trade-off - the proven-minimal ADR shape (Context/Decision/Consequences). `why:` is optional metadata but the highest-value, most-perishable part: a decision with no why gets silently overruled later.
+- **Decision** -> if it passes all three tests (hard to reverse, surprising without context, a real trade-off), a decision record via `soel-context decision`: the context, the choice and why, in 1-3 sentences (`references/glossary-and-decisions.md`). If it fails a test but still constrains future work, a Convention line with its `why:`. The why is the most perishable part: a decision with no why gets silently overruled later.
+- **Domain term** -> a glossary entry via `soel-context term`: what the word IS here, in one or two sentences, plus the synonyms to avoid.
 - **Drift-prone state fact** (env, version, endpoint, config) -> an anchored block per `references/anchored-claims.md`: claim + `source:`/`verify:`/`stale-by:`. NEVER bare dated prose.
 - **Footgun/invariant** -> only after the remediation ladder (you could neither fix nor check it): `invariant:` (intended state) + `enforce:` (the guard). Use the canonical labels and footgun signal words, not improvised wording - that is what lets the validator and audit READ the finding, not just a human.
 
@@ -97,7 +99,8 @@ Ask two questions: "what trigger would fire this?" then "does it live under a sp
 - "Every task" / "every commit" / "any change" -> universal -> CLAUDE.md root
 - Scoped to a directory -> **colocated `<dir>/CLAUDE.md`** (strongly preferred)
 - Scoped to related files with no shared directory -> recommend module extraction, then colocate
-- Cross-cutting (spans multiple directories, no single home) -> `context/<topic>.md`
+- What a domain word means -> `context/glossary.md`; why the code is built this way -> `context/decisions/` (`references/glossary-and-decisions.md`)
+- Cross-cutting (spans multiple directories, no single home), or about what the code can't hold (environments, vendors, other repos, ops) -> `context/<topic>.md`
 - Can't write a trigger -> not instruction material; drop it
 
 ## Pick the target file

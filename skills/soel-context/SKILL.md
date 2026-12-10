@@ -1,6 +1,6 @@
 ---
 name: soel-context
-description: Keep a repo's agent knowledge lean and honest - a minimal CLAUDE.md, a lazy context/index.md routed by "Use when:" triggers, anchored claims, and load budgets, all checked by a bundled validator. `reflect` (default) saves session learnings, `setup` restructures a long CLAUDE.md, `audit` turns documented footguns into fixes and trims what loads every session. Use when capturing learnings, organizing or trimming CLAUDE.md, or auditing context docs and skills.
+description: Keep a repo's agent knowledge lean and honest - a minimal CLAUDE.md, a lazy context/index.md routed by "Use when:" triggers, a glossary, decision records and load budgets, all checked by a bundled validator. `reflect` (default) saves session learnings, `setup` restructures a long CLAUDE.md, `audit` turns documented footguns into fixes and trims what always loads. Use when capturing learnings, recording a term or decision, organizing or trimming CLAUDE.md, or auditing context docs and skills.
 license: MIT
 compatibility: Requires Node.js 18+ (runs the bundled scripts/soel-context.mjs). The gather step reads Claude Code transcripts and degrades gracefully elsewhere.
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # soel-context
 
-Curate the repo's lazy-loaded knowledge: a minimal root `CLAUDE.md`, one eager `context/index.md` (past ~20 entries, fanning out to lazy `context/<area>/index.md` sub-indexes), and on-demand `context/<topic>.md` docs routed by "Use when:" triggers. Every deterministic step runs through the bundled checker; this skill supplies the judgment.
+Curate the repo's lazy-loaded knowledge: a minimal root `CLAUDE.md`, one eager `context/index.md` (past ~20 entries, fanning out to lazy `context/<area>/index.md` sub-indexes), and on-demand docs routed by "Use when:" triggers: `context/glossary.md` (what the project's words mean), `context/decisions/` (why the code is built this way) and `context/<topic>.md` (what the code can't hold). Every deterministic step runs through the bundled checker; this skill supplies the judgment.
 
 ## Hard rules (all subcommands)
 
@@ -61,12 +61,14 @@ Distill the current session into durable instructions.
    - Universal (fires every task) -> root `CLAUDE.md`.
    - Path-scoped (relevant under a specific directory) -> **colocated `<dir>/CLAUDE.md`** (§Colocated CLAUDE.md), within its load budget.
    - Scoped to related files that lack a shared directory -> recommend extracting a module (`references/nested-indexes.md`), then colocate.
-   - Cross-cutting topic, fits an existing `context/<topic>.md` -> append there.
-   - Cross-cutting topic, no existing file -> `soel-context scaffold` a new doc + its index entry.
+   - A domain term the session settled (what a word means here) -> `soel-context term` (`references/glossary-and-decisions.md`).
+   - A decision with a why that passes all three tests (hard to reverse, surprising without context, a real trade-off) -> `soel-context decision`. One that fails a test is a Convention line or a drop.
+   - What the code can't hold (environments, vendors, other repos, ops, a convention spanning directories), fits an existing `context/<topic>.md` -> append there.
+   - The same, no existing file -> `soel-context scaffold` a new doc + its index entry.
    - Filler, inferable, linter-handled, or personal -> drop.
 3. **Draft changes.** For each keeper: show the exact diff (append, edit, or new file) - including rung 1-2 code, script, and hook fixes in this repo, written per "Writing agent hooks". For a source fix on the user's own machine or agent config, draft the exact command or config line - it is applied on approval like any diff. For a fix owned by someone else, draft the change request (owner, file, change) and record it pending (`soel-context ledger pending`). Present source fixes before any guard for the same failure; a guard over a fixable cause is interim and says so. For new topic docs: show the full file + the new index line. Name each prose keeper's load point and check it would be in context when the problem recurs (`references/reflect-heuristics.md` -> "Where it loads"). Anchor drift-prone state facts per `references/anchored-claims.md` - prefer `source:`/`invariant:`/`verify:` over dated prose.
 4. **Confirm.** Present all drafts in one batch (a structured multi-select question where the agent has one, e.g. Claude Code's `AskUserQuestion`). The user approves, edits, or rejects per item.
-5. **Apply.** Write approved changes. Scaffold new topic files with `soel-context scaffold <name> "<Use-when trigger>"` - it wires the index entry, so don't hand-edit `context/index.md`.
+5. **Apply.** Write approved changes. Create new topic files with `soel-context scaffold <name> "<Use-when trigger>"`, terms with `soel-context term` and decision records with `soel-context decision` - each wires the index entry, so don't hand-edit an index to add one.
 6. **Verify.** `@context/index.md` still imported; entries are bare paths with specific triggers; no universal content leaked into a topic doc; no topic content leaked into `CLAUDE.md`; nothing you appended pushed a file or stack over its load budget. Then run `soel-context check` and resolve every error before declaring done. Fix drift warnings on lines you wrote: correct a dead path; replace a copied rule with a pointer.
 
 ## Subcommand: audit
@@ -87,7 +89,7 @@ Refactor a project's CLAUDE.md into: minimal root, one eager index, on-demand to
 
 1. **Audit.** Read the existing `CLAUDE.md` and any `@import`s. Flag: contradictions (ask the user to resolve before continuing); filler (vague platitudes, tautologies, linter-handled rules, things Claude already knows); inlined domain content (auth, framework, schema deep dives belong in `context/<topic>.md`).
 2. **Create the index shell FIRST.** If `context/index.md` doesn't exist, write it with a `# Context index` title and this directive, and no entries: `IMPORTANT: Read an entry only when your task matches its "Use when". Don't read ahead.` `soel-context scaffold` adds entries INTO an existing index and refuses without one.
-3. **Extract + index.** Move (never copy) each domain section into `context/<topic>.md` per §Moving content, with `soel-context scaffold <topic> "<Use-when trigger>"`, then fill the body. Each file: self-contained, single-purpose, with a clear "when would I need this?" answer - if there isn't one, it shouldn't be its own file. See `references/topic-example.md`. Fold topic-specific keywords (frameworks, error codes, file patterns) into each trigger. A repo overview is not a topic: its few always-needed lines stay in `CLAUDE.md`, and the rest goes to docs with specific triggers.
+3. **Extract + index.** Move (never copy) each domain section into `context/<topic>.md` per §Moving content, with `soel-context scaffold <topic> "<Use-when trigger>"`, then fill the body. Domain vocabulary goes to the glossary and design rationale that passes the three tests to decision records (`references/glossary-and-decisions.md`). Each file: self-contained, single-purpose, with a clear "when would I need this?" answer - if there isn't one, it shouldn't be its own file. See `references/topic-example.md`. Fold topic-specific keywords (frameworks, error codes, file patterns) into each trigger. A repo overview is not a topic: its few always-needed lines stay in `CLAUDE.md`, and the rest goes to docs with specific triggers.
 4. **Curate CLAUDE.md.** Structure per `references/claude-md-structure.md`: identity, commands, architecture sketch, workflow, constraints, `@context/index.md`. Flag bloat for removal; flag universal content that was mistakenly extracted.
 5. **Verify.** No contradictions; each topic doc self-contained; every entry has a specific trigger; all paths resolve; nothing at root would fire on "every task" only by accident. Run `soel-context check` and resolve every error before declaring done.
 
@@ -103,6 +105,7 @@ If the best "Use when:" trigger you can write is "every task", "every commit", "
 
 - Code snippets (link to source instead), long examples (topic doc).
 - Anything inferable from the code; generic best practice; style rules a linter enforces.
+- What a deleted code comment said (e.g. after a `soel-no-comments` pass): it belongs in the code, a check or a decision record, never a topic doc or `CLAUDE.md`.
 - Path-scoped content (use a colocated CLAUDE.md instead).
 
 ## Colocated CLAUDE.md
@@ -131,5 +134,6 @@ Many "gotcha" candidates are better deleted than documented. Before drafting a d
 - `hooks/README.md` - the optional Claude Code hooks (inject guidance on code edits; check a doc when it is edited)
 - `references/nested-indexes.md` - sub-indexes, `scaffold`, optional `paths:` activation, module recommendations
 - `references/claude-md-structure.md`, `references/formatting.md`, `references/topic-example.md` - shape and style
+- `references/glossary-and-decisions.md` - where each kind of knowledge goes, the glossary format, the three tests for a decision record, and replacing a decision
 - `references/anchored-claims.md` - `source:` > `invariant:`/`enforce:` > `verify:` > `stale-by:`
 - `references/moving-content.md` - splitting a file without leaving copies or carrying history forward

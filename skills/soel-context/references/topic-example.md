@@ -1,16 +1,14 @@
-# Auth
+# Payments sandbox
 
-Use when: touching login, auth, sessions, permissions, or seeing 401/403
+Use when: testing checkout against the payment provider's sandbox, seeing sandbox card declines, or replaying a payment webhook locally
 
-## Session shape
+## Sandbox cards
 
-Sessions are JWTs signed with HS256, stored in an httpOnly cookie named `_acme_session`. Decode with `validateSession()` from `src/auth/session.ts` - it throws `UnauthorizedError` on failure.
+The provider's sandbox declines any amount ending in `.13` with `card_declined`, by design. Fixtures use whole amounts.
+source: <the provider's test-card docs URL>
 
-## RBAC
+## Webhooks
 
-Roles are checked via `requireRole()` middleware in `src/auth/rbac.ts`. Available roles: `admin`, `member`, `viewer`. Hierarchy is enforced - `admin` implicitly includes `member` and `viewer` permissions.
-
-## Common pitfalls
-
-- Don't use `jwt.verify()` directly - always go through `validateSession()` so error handling is consistent
-- 401 means "not authenticated", 403 means "authenticated but lacks permission" - don't mix these
+The sandbox delivers webhooks only to a public HTTPS URL. Run `pnpm tunnel` and register the printed URL in the sandbox dashboard; the URL changes on every run.
+invariant: local checkout tests never call the live provider
+enforce:   `pnpm test:payments` fails when `PAYMENTS_MODE` is not `sandbox`

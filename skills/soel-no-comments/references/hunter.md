@@ -59,6 +59,10 @@ For `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `# noqa`, `# type: ignor
 
 A long justification with no proven keep rule is an admission that the code needs fixing. Delete it; never rewrite it shorter. Flag the symbol and stop: you do not fix the code.
 
+## Choices
+
+Some comments defend a choice, not a workaround: the code goes a way a reader would not expect, and there were real alternatives ("raw SQL here, not the ORM, because the planner can't push this filter down"). Delete it like any other comment, and flag it `DECISION`: quote it in full and name the symbol it explains. Whether it becomes a decision record is not your call.
+
 ## Report
 
 Every flag names code inside the scope and says truthfully what it does. Invent nothing.
@@ -69,6 +73,7 @@ Report only:
 - Each deletion on one line: `file:line: <the comment> -> <why it died>`, where the reason names the code it restated, the edit it narrated, or the symbol it excused.
 - Each `MUST KILL` flag: file, symbol, and one line on the reshape.
 - Each `OUT OF SCOPE` flag: file, the full text of the deleted comment, and the reshape it needs.
+- Each `DECISION` flag: file, symbol, and the full text of the deleted comment.
 - Each edited comment: restored (and why it is still true) or deleted (and what it got wrong).
 - Comments kept, each with the keep rule that saved it.
 - Repo policies overridden: each comment policy in the repo's docs that conflicted with these rules (`file:line`), and each tool-enforced comment you kept.

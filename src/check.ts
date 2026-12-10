@@ -5,6 +5,7 @@ import { isIndexPath, parseIndexEntries, type IndexEntry } from "./index-entry";
 import { ANCHOR_LABEL_RE } from "./vocabulary";
 import { checkCrossFileDuplicates, checkDeadPaths, checkDeadSymbols } from "./drift";
 import { loadIgnore, makeIsIgnored } from "./ignore";
+import { checkAvoidedTerms, checkDecisions, checkGlossary, domainFiles } from "./domain";
 
 export interface ContextFinding {
   file: string;
@@ -715,6 +716,10 @@ export function checkContext(root: string, opts: ContextOptions = {}): ContextRe
       checkBroadTriggers(root, tree.entries, add);
     }
     checkDuplicates(root, contextDir, add);
+    const { glossaries, decisions } = domainFiles(listContextFiles(root, contextDir));
+    for (const rel of glossaries) checkGlossary(root, rel, add);
+    checkDecisions(root, decisions, add);
+    checkAvoidedTerms(root, glossaries, docs, add);
     const rootClaude = join(root, "CLAUDE.md");
     if (existsSync(rootClaude) && existsSync(indexFile)) {
       const t = approxTokens(rootClaude) + approxTokens(indexFile);

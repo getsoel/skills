@@ -1,6 +1,6 @@
 ---
 name: soel-explore
-description: Think a change through with the user before anything is planned or built - read the code first, then interview them in rounds about the decisions only they can make, each with a recommended answer, until you share an understanding worth planning from. Read-only. Use when a request, ticket or idea leaves open what to build or why, when the user asks to explore, grill, interview or stress-test an idea, or before writing a plan for non-trivial work.
+description: Think a change through with the user before anything is planned or built - read the code first, then interview them in rounds about the decisions only they can make, each with a recommended answer, until you share an understanding worth planning from, then offer to record the terms and decisions it settled. Changes no code. Use when a request, ticket or idea leaves open what to build or why, when the user asks to explore, grill, interview or stress-test an idea, or before writing a plan for non-trivial work.
 license: MIT
 metadata:
   author: getsoel
@@ -13,7 +13,7 @@ Reach a shared understanding of what to build, and why, before anyone plans or b
 
 ## Hard rules
 
-- **Read-only.** Read, search and reason. Write nothing until the user confirms the playback (Step 6), and then only the file they agree to. Planning and building happen in other skills.
+- **Changes no code.** Read, search and reason. Write nothing until the user confirms the playback (Step 6), and then only the files they agree to. Planning and building happen in other skills.
 - **Facts are your job, decisions are theirs.** Never ask the user something the code, docs, history or ticket can answer. Look it up. Ask only what needs their judgement: behaviour, scope, priorities, trade-offs, taste.
 - **Every question carries your recommended answer**, the reason for it, and what the answer changes. Word it so "yes" accepts your recommendation.
 - **Never treat silence or "sounds good" as agreement** with something you haven't shown them.
@@ -33,6 +33,7 @@ Before your first question, read what the request points at: the ticket, linked 
 
 - **Check the diagnosis, not just the symptom.** For a bug, trace the reported behaviour to its cause in the code before accepting the reporter's explanation. The cause is often somewhere other than where the report points.
 - **Use parallel helpers for broad lookups** when your agent has them (for example Claude Code's subagents), and keep going while they read. A lookup still in flight only blocks the questions that depend on it.
+- **Read the domain docs the request touches**, when the repo has them (for example `context/glossary.md` and the records in `context/decisions/`, found through `context/index.md`). Use the glossary's words. When the user uses a word the glossary defines differently or lists under `_Avoid_`, say so and ask which they mean. A decision a record already made is *Settled* unless the code gives you a reason to reopen it, and then you say so.
 - **Note what is already settled.** Sort what the ticket and conversation already say:
   - *Settled*: chosen with the trade-off in view. Don't re-ask it.
   - *Directive*: asserted without examination ("use X"). Accept it, but challenge it once if the code gives you a concrete reason to.
@@ -99,8 +100,13 @@ Out of scope is never empty: an unstated boundary is a silent disagreement.
 Ask for an explicit confirmation. "Sounds good" after a vague summary is not one; ask what they would change. When they confirm:
 
 1. Offer to save it (to a path they choose, or wherever the repo keeps such notes).
-2. Name the next step: writing a plan from this understanding (the `soel-plan` skill, if installed).
-3. Stop. Don't start planning or building in the same turn.
+2. Offer to record what the session settled, as one batch they approve item by item (a structured multi-select question where your agent has one, e.g. Claude Code's `AskUserQuestion`):
+   - Each domain term you agreed on, as a glossary entry: what it IS in one or two sentences, and the synonyms to avoid.
+   - Each decision that passes all three tests (hard to reverse, surprising without context, a real trade-off), as a decision record: the context, the choice and why, in 1-3 sentences. A decision that fails a test is not recorded; the plan carries it.
+
+   Write them with `soel-context term` and `soel-context decision` when the `soel-context` skill is installed. Skip this step when the repo keeps no glossary or decision records and has no `context/index.md`.
+3. Name the next step: writing a plan from this understanding (the `soel-plan` skill, if installed).
+4. Stop. Don't start planning or building in the same turn.
 
 ## Red flags
 
@@ -111,4 +117,5 @@ Ask for an explicit confirmation. "Sounds good" after a vague summary is not one
 | "I'll list all twelve questions now" | Ask the frontier only: decisions whose prerequisites are settled. |
 | "I'll ask which library to use" | A technical call. Decide from the code and state your reason. |
 | "They said 'sounds good', so we're done" | Approval covers only what you showed them. Play it back and ask for changes. |
+| "I'll record every decision we made" | Only ones that are hard to reverse, surprising and a real trade-off. The plan carries the rest. |
 | "I'll start the plan while they read" | Stop after the playback. Planning is a separate step. |
