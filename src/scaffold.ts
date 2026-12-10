@@ -90,7 +90,7 @@ function owningIndex(root: string, rawArea?: string): { area: string; dirRel: st
   const indexFile = join(root, indexRel);
   if (!existsSync(indexFile)) {
     throw new Error(area
-      ? `no ${indexRel} under ${root} - create the area index and list it from a parent index first (scaffold adds INTO an existing index)`
+      ? `no ${indexRel} under ${root} - create the sub-index and list it from a parent index first (scaffold adds INTO an existing index)`
       : `no context/index.md under ${root} - create it first with a "# Context index" title and an IMPORTANT directive line - e.g. "IMPORTANT: Read an entry only when your task matches its Use when. Don't read ahead." (scaffold adds entries INTO an existing index)`);
   }
   return { area, dirRel, indexRel, indexFile };

@@ -1,6 +1,6 @@
-# Nested indexes, scaffolding, path-scoped activation
+# Sub-indexes, scaffolding, path-scoped activation
 
-## Nested indexes
+## Sub-indexes
 
 Past ~20 root entries, split the index by area instead of growing one list - every root entry is paid for on every task.
 
@@ -17,7 +17,7 @@ Create new topic docs by construction, not by hand - `soel-context scaffold` gen
 - Run: `soel-context scaffold <name> "<Use-when trigger>"` (`--target <path>` to target another repo, `--no-check` to skip the validator run).
 - It normalizes the name to the single-word/hyphenated form, refuses if the file or an index entry already exists, inserts the entry grouped with existing `context/` entries, then runs the validator.
 - Fill in the body after - never hand-edit `context/index.md` to add an entry the command would wire correctly.
-- In a nested corpus, pass `--in <area>` to create `context/<area>/<name>.md` and wire it into `context/<area>/index.md` instead of the root. The area index must already exist and be listed from a parent index.
+- In a nested corpus, pass `--in <area>` to create `context/<area>/<name>.md` and wire it into `context/<area>/index.md` instead of the root. The sub-index must already exist and be listed from a parent index.
 - `soel-context term` and `soel-context decision` take `--in <area>` too, giving an area its own `glossary.md` and `decisions/`.
 - `index`, `glossary` and `decisions` are reserved names: `scaffold` refuses them.
 

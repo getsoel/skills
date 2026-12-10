@@ -241,8 +241,22 @@ export function checkCrossFileDuplicates(root: string, files: string[], add: Add
 // with two or more humps. ALL_CAPS names are left out - they are mostly env vars and error
 // codes owned by other systems.
 const SYMBOL = /^(?:[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*)$/;
-const SOURCE_EXT = /\.(?:[cm]?[jt]sx?|json|ya?ml|cue|sql|sh|py|go|rs|rb|java|kt|swift|css|scss|html|vue|svelte|toml|graphql)$/;
-const MAX_SOURCE_BYTES = 2_000_000;
+export const SOURCE_EXT = /\.(?:[cm]?[jt]sx?|json|ya?ml|cue|sql|sh|py|go|rs|rb|java|kt|swift|css|scss|html|vue|svelte|toml|graphql)$/;
+export const MAX_SOURCE_BYTES = 2_000_000;
+
+/** Tracked source files (repo-relative), or null outside git. */
+export function trackedSourceFiles(root: string): string[] | null {
+  try {
+    return execFileSync("git", ["ls-files", "-z"], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).split("\0").filter((f) => SOURCE_EXT.test(f));
+  } catch {
+    return null;
+  }
+}
 
 /** Backticked identifiers a doc line names, minus sentences that say the name is gone. */
 export function symbolRefs(line: string): string[] {
@@ -260,17 +274,8 @@ export function symbolRefs(line: string): string[] {
 
 // Every identifier in the repo's tracked source files. Null outside git.
 function sourceIdentifiers(root: string): Set<string> | null {
-  let files: string[];
-  try {
-    files = execFileSync("git", ["ls-files", "-z"], {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 256 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "ignore"],
-    }).split("\0").filter((f) => SOURCE_EXT.test(f));
-  } catch {
-    return null;
-  }
+  const files = trackedSourceFiles(root);
+  if (!files) return null;
   const ids = new Set<string>();
   for (const f of files) {
     let text: string;

@@ -65,6 +65,7 @@ Source: <the spec / ticket / soel-explore notes this implements>
 - Behaviour: <what works after this unit, observably>
 - Tests: `<test name>` - asserts <input -> expected>, with the exact values that matter
 - Verify: `<command>` -> <the output that means it passed>
+- Verify (manual): <what to run, what it costs or needs (a paid run, staging, a person), and the result that means it passed>; only when no free check can prove the behaviour
 - Depends on: <unit ids, or none>
 
 ## Edge cases
@@ -89,7 +90,7 @@ Rules for the units:
 - **Name existing files by exact path.** For a rename or a changed signature, list every call site.
 - **Tests come from behaviour**, not from implementation details: name the test, the input, and the expected outcome, at the highest seam the codebase already tests at.
 
-Write the plan where the user or repo keeps plans. If neither says, use `docs/plans/YYYY-MM-DD-<slug>.md` and say where you put it.
+Write the plan where the repo keeps plans: an existing `docs/plans/` or `plans/`, or a place `CLAUDE.md` or `AGENTS.md` names. If there is none, ask once, recommending `.plans/YYYY-MM-DD-<slug>.md` kept out of git (a plan is working material, not a doc; add `.plans/` to `.git/info/exclude`, which touches no tracked file) over committing it under `docs/plans/`. Never commit the plan unless asked.
 
 ## Step 5: Check the plan before handing it over
 
@@ -101,6 +102,7 @@ Run this checklist yourself and fix what it finds:
 4. **Decisions.** No line leaves the implementer a choice that changes what gets built. Resolve it, or move it to Assumptions with a contingency. Every conflict with a decision record is named.
 5. **Edge cases.** The failure modes the requirements imply are listed, each with a test in its owning unit.
 6. **Proportion.** If code blocks are most of the document, cut them back to signatures, test names and assertions.
+7. **Verification.** Every unit has a free `Verify:` wherever one can prove anything, and a `Verify (manual):` only for what no free check proves. A syntax check standing in for a behaviour check is not verification.
 
 For a large or risky plan (auth, payments, data migrations, public APIs), get a cold read when your agent can spawn a fresh helper. Give it only the plan and this prompt: "You will implement this plan without talking to its author. List only the questions you would need answered before you could start, each with why it matters, most important first." Sort the answers:
 - **Answered by the plan or the code:** make the plan say it explicitly.
@@ -109,4 +111,4 @@ For a large or risky plan (auth, payments, data migrations, public APIs), get a 
 
 ## Step 6: Hand off
 
-Link the plan, list the planner calls you made so the reviewer can check them, and ask the user to review it. Recommend how to execute it in one line, with the reason drawn from the plan: unit by unit with a review between units for risky or tightly coupled work, or straight through for small independent units. Then stop.
+Link the plan and say whether git ignores it, list the planner calls you made so the reviewer can check them, list each `Verify (manual):` with what it costs so the owner decides when to pay, and ask the user to review it. Recommend how to execute it in one line, with the reason drawn from the plan: unit by unit with a review between units for risky or tightly coupled work, or straight through for small independent units. Then stop.

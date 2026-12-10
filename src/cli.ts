@@ -22,6 +22,7 @@ Commands:
                            [--quiet] print errors only (for commit hooks and CI)
                            [--file <path>] report findings for this doc only (repeatable)
                            [--symbols] also flag backticked identifiers no source file contains
+                           [--terms] also flag a glossary's avoided words in tracked source files
   verify                 List the corpus's verify: anchors; --run executes the read-only ones and
                          reports conform / drift / broken / unchecked (exit 1 on drift or broken)
   scaffold <name> "<Use when trigger>"
@@ -122,6 +123,7 @@ function runCheck(root: string, args: Args, json: boolean): void {
     fix,
     ignore: list(args, "--ignore"),
     symbols: has(args, "--symbols"),
+    terms: has(args, "--terms"),
     only: list(args, "--file"),
   });
   const errs = result.findings.filter((f) => f.sev === "error").length;
@@ -143,8 +145,8 @@ function runCheck(root: string, args: Args, json: boolean): void {
     console.log(
       `\n${plural(result.entries, "index entry", "index entries")}${result.indexes > 1 ? ` across ${result.indexes} indexes` : ""}; ${errs} error(s), ${warns} warning(s)`,
     );
-    if (errs > 0 && !fix) {
-      console.log("Run with --fix to auto-correct mechanical violations, then resolve the rest by hand.");
+    if (result.fixable > 0 && !fix) {
+      console.log("Run with --fix to move the @context/index.md import to the last line.");
     }
   }
   if (errs > 0) process.exitCode = 1;

@@ -5,7 +5,7 @@ import { isIndexPath, parseIndexEntries, type IndexEntry } from "./index-entry";
 import { ANCHOR_LABEL_RE } from "./vocabulary";
 import { checkCrossFileDuplicates, checkDeadPaths, checkDeadSymbols } from "./drift";
 import { loadIgnore, makeIsIgnored } from "./ignore";
-import { checkAvoidedTerms, checkDecisions, checkGlossary, domainFiles } from "./domain";
+import { checkAvoidedTerms, checkAvoidedTermsInSource, checkDecisions, checkGlossary, domainFiles } from "./domain";
 
 export interface ContextFinding {
   file: string;
@@ -24,6 +24,9 @@ export interface ContextOptions {
   /** Also flag backticked code identifiers no tracked source file contains. Reads every
    * source file, and names of other systems' APIs show up too - an audit aid, not a gate. */
   symbols?: boolean;
+  /** Also flag a root glossary's avoided words in tracked source files. Single words collide
+   * with ordinary identifiers - an audit aid, not a gate. */
+  terms?: boolean;
   /** Report findings for these repo-relative files only. The whole corpus is still read, so
    * cross-file checks (duplicates, orphans) stay correct. */
   only?: string[];
@@ -37,6 +40,8 @@ export interface ContextResult {
   indexes: number;
   /** Number of autofixes written (0 unless `fix`). */
   fixed: number;
+  /** Findings `--fix` would correct (0 after a `fix` run that corrected them). */
+  fixable: number;
   /** How much the ignore-list pruned, for an honest "we skipped N" line. */
   ignored: { files: number; dirs: number };
 }
@@ -89,6 +94,9 @@ const BROAD_DOC_TOKENS = 1500;
 // Skill descriptions are listed in every session; bodies load whole on invocation, and only
 // their first ~5k tokens survive a compaction.
 const SKILL_DIRS = [".claude/skills", ".agents/skills"];
+// Skills a repo publishes for others (an Agent Skills repo): held to the same description and
+// body budgets, but not listed in this repo's own sessions.
+const PUBLISHED_SKILL_DIR = "skills";
 const SKILL_DESCRIPTION_MAX = 500;
 const SKILL_BODY_TOKEN_WARN = 5000;
 const SKILL_LISTING_TOKEN_WARN = 3000;
@@ -276,7 +284,7 @@ function checkStacks(root: string, colocated: string[], add: AddFn): void {
       dir = dirname(dir);
     }
     if (stack.length > 1 && total > STACK_TOKEN_WARN) {
-      add(file, 0, "warn", `loads with ${plural(stack.length - 1, "ancestor CLAUDE.md", "ancestor CLAUDE.md files")} (${stack.slice(1).join(", ")}) for ~${total} tokens > ${STACK_TOKEN_WARN} -> slim the stack; move detail into context/ docs rather than another nested CLAUDE.md`);
+      add(file, 0, "warn", `loads with ${plural(stack.length - 1, "ancestor CLAUDE.md", "ancestor CLAUDE.md files")} (${stack.slice(1).join(", ")}) for ~${total} tokens > ${STACK_TOKEN_WARN} -> slim the stack; move detail into context/ docs rather than another colocated CLAUDE.md`);
     }
   }
 }
@@ -364,7 +372,35 @@ function enabledPlugins(root: string): string[] {
   }
 }
 
+function checkSkillBudgets(file: string, text: string, desc: string, add: AddFn): void {
+  if (desc.length > SKILL_DESCRIPTION_MAX) {
+    add(file, 0, "warn", `skill description is ${desc.length} chars > ${SKILL_DESCRIPTION_MAX} -> it is listed in every session; say what the skill does and when in a sentence or two, and move trigger catalogues into the body`);
+  }
+  const t = tokensOf(text);
+  if (t > SKILL_BODY_TOKEN_WARN) {
+    add(file, 0, "warn", `SKILL.md ~${t} tokens > ${SKILL_BODY_TOKEN_WARN} -> it loads whole when invoked and only its first ~${SKILL_BODY_TOKEN_WARN} tokens survive a compaction; put the rules first and move reference detail into references/ files`);
+  }
+}
+
+// SKILL.md files under skills/<name>/, the layout an Agent Skills repo publishes.
+function publishedSkills(root: string, isIgnored: (rel: string) => boolean): string[] {
+  let dirs;
+  try {
+    dirs = readdirSync(join(root, PUBLISHED_SKILL_DIR), { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return dirs
+    .filter((d) => d.isDirectory() && !isIgnored(join(PUBLISHED_SKILL_DIR, d.name)))
+    .map((d) => join(root, PUBLISHED_SKILL_DIR, d.name, "SKILL.md"))
+    .filter((f) => existsSync(f));
+}
+
 function checkSkills(root: string, isIgnored: (rel: string) => boolean, add: AddFn): void {
+  for (const file of publishedSkills(root, isIgnored)) {
+    const text = readFileSync(file, "utf8");
+    checkSkillBudgets(file, text, skillDescription(text), add);
+  }
   let listing = 0, count = 0, hidden = 0;
   let firstDir = "";
   for (const base of SKILL_DIRS) {
@@ -388,13 +424,7 @@ function checkSkills(root: string, isIgnored: (rel: string) => boolean, add: Add
         count++;
         listing += tokensOf(d.name + desc) + LISTING_ENTRY_TOKENS;
       }
-      if (desc.length > SKILL_DESCRIPTION_MAX) {
-        add(file, 0, "warn", `skill description is ${desc.length} chars > ${SKILL_DESCRIPTION_MAX} -> it is listed in every session; say what the skill does and when in a sentence or two, and move trigger catalogues into the body`);
-      }
-      const t = tokensOf(text);
-      if (t > SKILL_BODY_TOKEN_WARN) {
-        add(file, 0, "warn", `SKILL.md ~${t} tokens > ${SKILL_BODY_TOKEN_WARN} -> it loads whole when invoked and only its first ~${SKILL_BODY_TOKEN_WARN} tokens survive a compaction; put the rules first and move reference detail into references/ files`);
-      }
+      checkSkillBudgets(file, text, desc, add);
     }
   }
   let workflows = 0;
@@ -431,7 +461,10 @@ function checkSkills(root: string, isIgnored: (rel: string) => boolean, add: Add
 }
 
 function checkRootImport(file: string, hasContextDir: boolean, add: AddFn): void {
-  if (!hasContextDir) return;
+  if (!hasContextDir) {
+    add(file, 0, "warn", "no context/ index -> nothing lazy-loads yet; run soel-context setup to create context/index.md and import it here");
+    return;
+  }
   if (!/^@context\/index\.md\s*$/m.test(readFileSync(file, "utf8"))) {
     add(file, 0, "error", 'root CLAUDE.md must contain the line "@context/index.md"');
   }
@@ -518,7 +551,7 @@ const ROOT_INDEX = "context/index.md";
 export interface TreeEntry extends IndexEntry {
   /** Repo-relative path of the index that lists this entry. */
   index: string;
-  /** 0 for context/index.md, 1 for an area index it lists, and so on. */
+  /** 0 for context/index.md, 1 for a sub-index it lists, and so on. */
   depth: number;
 }
 
@@ -549,6 +582,15 @@ function walkIndexTree(root: string): IndexTree {
   };
   if (existsSync(join(root, ROOT_INDEX))) visit(ROOT_INDEX, 0);
   return tree;
+}
+
+// Markdown files directly in `dir`, as absolute paths.
+function listMarkdown(dir: string): string[] {
+  try {
+    return readdirSync(dir).filter((f) => f.endsWith(".md")).sort().map((f) => join(dir, f));
+  } catch {
+    return [];
+  }
 }
 
 // Every markdown file under context/, at any depth, as repo-relative posix paths.
@@ -721,6 +763,7 @@ export function checkContext(root: string, opts: ContextOptions = {}): ContextRe
     }
   }
 
+  const skillDocs = publishedSkills(root, isIgnored).flatMap((f) => [f, ...listMarkdown(join(dirname(f), "references"))]);
   let entryCount = 0;
   let indexCount = 0;
   if (hasContextDir) {
@@ -737,7 +780,8 @@ export function checkContext(root: string, opts: ContextOptions = {}): ContextRe
     const { glossaries, decisions } = domainFiles(listContextFiles(root, contextDir));
     for (const rel of glossaries) checkGlossary(root, rel, add);
     checkDecisions(root, decisions, add);
-    checkAvoidedTerms(root, glossaries, docs, add);
+    checkAvoidedTerms(root, glossaries, [...docs, ...skillDocs], add);
+    if (opts.terms) checkAvoidedTermsInSource(root, glossaries, add);
     const rootClaude = join(root, "CLAUDE.md");
     if (existsSync(rootClaude) && existsSync(indexFile)) {
       const t = approxTokens(rootClaude) + approxTokens(indexFile);
@@ -750,12 +794,13 @@ export function checkContext(root: string, opts: ContextOptions = {}): ContextRe
   checkStacks(root, colocated, add);
   checkSkills(root, isIgnored, add);
   checkDeadPaths(root, docs, add);
-  checkCrossFileDuplicates(root, docs, add);
+  checkCrossFileDuplicates(root, [...docs, ...skillDocs], add);
   if (opts.symbols) checkDeadSymbols(root, docs, add);
 
   const only = opts.only?.length ? new Set(opts.only.map((f) => relative(root, resolve(root, f)))) : null;
   const shown = only ? findings.filter((f) => only.has(f.file)) : findings;
-  return { findings: shown, entries: entryCount, indexes: indexCount, fixed, ignored };
+  const fixable = findings.filter((f) => f.msg.startsWith("@context/index.md should be the last line")).length;
+  return { findings: shown, entries: entryCount, indexes: indexCount, fixed, fixable, ignored };
 }
 
 /** Every doc the checker reads (root, colocated CLAUDE.md, context/ topics and indexes). */

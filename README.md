@@ -26,7 +26,7 @@ This installs into the current project (for example `.claude/skills/` or `.agent
 /plugin install soel-context@getsoel
 ```
 
-The plugin also wires the optional `inject-context` hook ([details](skills/soel-context/hooks/README.md)).
+The plugin also wires the optional `check-doc-edit` and `inject-context` hooks ([details](skills/soel-context/hooks/README.md)).
 
 To give everyone on a repo the plugin, commit this to its `.claude/settings.json`:
 
@@ -45,7 +45,7 @@ Three subcommands:
 
 - `reflect` (default): distill the current session's learnings into `context/` docs or `CLAUDE.md`
 - `setup`: refactor an existing `CLAUDE.md` into a minimal root, one eager index, and on-demand topic docs
-- `audit`: find documented footguns that should become code fixes or checks
+- `audit`: re-triage the existing corpus: documented footguns that should become fixes or checks, what loads every session, and docs that drifted from the code
 
 Every deterministic step runs through `skills/soel-context/scripts/soel-context.mjs`, a dependency-free Node script (Node 18+). You can run it yourself, for example in CI or a pre-commit hook:
 

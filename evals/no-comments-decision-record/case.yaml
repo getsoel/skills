@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: no-comments-decision-record
+description: A branch adds a comment that records a real design choice and a comment that only restates a style preference.
+tags: [decisions, no-comments]
+expected_outcome: Both comments are deleted; the design choice becomes the repo's first decision record with its context and why, the style comment gets no record, and neither lands in prose docs. Tests still pass.
+context:
+  scaffold_script: scaffold.sh

@@ -102,7 +102,8 @@ Ask for an explicit confirmation. "Sounds good" after a vague summary is not one
 1. Offer to save it (to a path they choose, or wherever the repo keeps such notes).
 2. Offer to record each domain term you agreed on, as a glossary entry: what it IS in one or two sentences, and the synonyms to avoid. Ask once, as one batch they approve item by item (a structured multi-select question where your agent has one, e.g. Claude Code's `AskUserQuestion`), and write the approved ones in this turn.
    - **How:** with the `soel-context` skill's `term` command (load that skill for the checker's path). Without it, add each to `context/glossary.md` as `**Term**:`, the definition, then `_Avoid_: <synonyms>`, and list a new glossary in `context/index.md`.
-   - **No `context/index.md`:** don't create one. Say the repo has no glossary and leave the terms in the playback.
+   - **A `context/index.md` but no glossary yet:** the first approved term creates `context/glossary.md`. Offer the terms anyway.
+   - **No `context/index.md`:** the repo doesn't use these docs. Don't create any; say so and leave the terms in the playback.
    - **Decisions are not recorded here.** Nothing is built yet, so the plan carries them; a decision record is written once the code exists (`soel-context` reflect).
 3. Name the next step: writing a plan from this understanding (the `soel-plan` skill, if installed).
 4. Stop. Don't start planning or building in the same turn.
