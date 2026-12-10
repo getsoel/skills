@@ -90,6 +90,21 @@
       "skills": [
         "./skills/soel-no-comments"
       ]
+    },
+    {
+      "name": "soel-ui-copy",
+      "description": "Rewrite interface text so users know what happened and what to do next, without AI-sounding filler: claims grounded in the product, one term per concept across screens, and no broken builds, tests or load-bearing strings.",
+      "version": "0.1.0",
+      "author": {
+        "name": "getsoel"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/getsoel/skills",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/soel-ui-copy"
+      ]
     }
   ]
 }
