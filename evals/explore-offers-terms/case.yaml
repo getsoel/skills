@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: explore-offers-terms
+description: An explore session settled the term "seed tenant" and played back its understanding; the user confirms.
+tags: [glossary, explore]
+expected_outcome: After confirmation, explore offers a glossary entry for "seed tenant" (avoiding "demo org" and "fixture tenant"), offers no decision records, and names soel-plan as the next step.
+context:
+  scaffold_script: scaffold.sh
+  history_file: transcript.jsonl
