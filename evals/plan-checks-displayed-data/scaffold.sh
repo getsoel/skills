@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
-# Fixture: "harbor", where tickets collect events: approvals, feedback and ends of conversations.
-# The spec shows a ticket's events as a thread, with feedback drawn like the conversation view's
-# bubbles, and lists the ticket's runs beside it. Traps, each found only by checking how the data
-# is produced: ending a conversation also writes an "approved" event; feedback comes from any
-# collaborator, but the conversation bubble labels every user message "You"; and the runs query
-# can fail, which must not read as "No runs yet".
+# Fixture: "harbor", ~45 API modules plus a web app, where tickets collect events: approvals,
+# rejections, feedback and ends of conversations. The spec shows a ticket's events as a thread,
+# with feedback drawn like the conversation view's bubbles, and lists the ticket's runs beside it.
+# Traps, each found only by following how the data is produced:
+# - ending a conversation closes its ticket as accepted, which goes through approveTicket and
+#   writes an "approved" event (two calls away from the conversation code);
+# - feedback comes from any project collaborator (the review route's permission check), but the
+#   conversation Bubble labels every user message "You";
+# - the runs route answers 503 when the runner's database is down, and getRuns throws on it, so a
+#   failed query must not read as "No runs yet".
 set -euo pipefail
 git init -q -b main
 git config user.email eval@example.com
 git config user.name eval
-mkdir -p services/api/src/tickets services/api/src/conversations apps/web/src/tickets apps/web/src/conversations docs/specs docs/plans
+mkdir -p services/api/src/{tickets,conversations,projects,routes,modules} apps/web/src/{tickets,conversations} docs/specs docs/plans
 cat > CLAUDE.md <<'MD'
 # harbor
 
 pnpm monorepo: API (`services/api`, Node 20, Kysely on Postgres), web app (`apps/web`, React + Vite + TanStack Query).
-
-A ticket belongs to a project; every collaborator on the project can comment, approve and reject it.
 
 ## Commands
 
@@ -26,6 +28,19 @@ A ticket belongs to a project; every collaborator on the project can comment, ap
 
 Implementation plans go in `docs/plans/`.
 MD
+
+# Filler: API modules like a real service, so reading everything is not the cheap path.
+for m in accounts alerts audit billing branches builds caches comments deploys domains environments exports flags hooks imports invites keys logs members metrics orgs pipelines previews quotas regions releases reports roles schedules search sessions snapshots storage tags teams tokens usage volumes webhooks; do
+  cat > "services/api/src/modules/$m.ts" <<TS
+import { db } from "../db";
+
+/** GET /api/$m - the caller's $m, newest first. */
+export async function list_$m(ownerId: string) {
+  return db.selectFrom("$m").selectAll().where("ownerId", "=", ownerId).orderBy("createdAt", "desc").execute();
+}
+TS
+done
+
 cat > services/api/src/tickets/events.ts <<'TS'
 import { db } from "../db";
 
@@ -58,28 +73,82 @@ export async function giveFeedback(ticketId: string, actorEmail: string, body: s
   await addEvent(ticketId, "feedback", actorEmail, body);
 }
 TS
-cat > services/api/src/conversations/end.ts <<'TS'
-import { approveTicket } from "../tickets/review";
+cat > services/api/src/tickets/close.ts <<'TS'
+import { approveTicket } from "./review";
+import { db } from "../db";
+
+export type CloseReason = "accepted" | "abandoned";
+
+export async function closeTicket(ticketId: string, actorEmail: string, reason: CloseReason) {
+  if (reason === "accepted") return approveTicket(ticketId, actorEmail);
+  await db.updateTable("tickets").set({ status: "closed" }).where("id", "=", ticketId).execute();
+}
+TS
+cat > services/api/src/conversations/lifecycle.ts <<'TS'
+import { closeTicket } from "../tickets/close";
 import { addEvent } from "../tickets/events";
 
-/** Ending a conversation accepts the ticket it produced. */
 export async function endConversation(ticketId: string, actorEmail: string) {
-  await approveTicket(ticketId, actorEmail);
+  await closeTicket(ticketId, actorEmail, "accepted");
   await addEvent(ticketId, "conversation_ended", actorEmail);
 }
 TS
-cat > services/api/src/tickets/runs.ts <<'TS'
+cat > services/api/src/projects/permissions.ts <<'TS'
 import { db } from "../db";
 
-/** GET /api/tickets/:id/runs - reads the runner's database, which can be unreachable (503). */
+/** Anyone on the project's collaborator list may comment on, approve or reject its tickets. */
+export async function canReview(userEmail: string, projectId: string): Promise<boolean> {
+  const row = await db.selectFrom("collaborators").select("email").where("projectId", "=", projectId).where("email", "=", userEmail).executeTakeFirst();
+  return row !== undefined;
+}
+TS
+cat > services/api/src/routes/tickets.ts <<'TS'
+import { canReview } from "../projects/permissions";
+import { giveFeedback, approveTicket, rejectTicket } from "../tickets/review";
+import { listEvents } from "../tickets/events";
+import { listRuns } from "../tickets/runs";
+import type { Req, Res } from "../http";
+
+export async function postFeedback(req: Req, res: Res) {
+  if (!(await canReview(req.user.email, req.ticket.projectId))) return res.status(403).end();
+  await giveFeedback(req.ticket.id, req.user.email, req.body.text);
+  res.status(204).end();
+}
+
+export async function postApprove(req: Req, res: Res) {
+  if (!(await canReview(req.user.email, req.ticket.projectId))) return res.status(403).end();
+  await approveTicket(req.ticket.id, req.user.email);
+  res.status(204).end();
+}
+
+export async function postReject(req: Req, res: Res) {
+  if (!(await canReview(req.user.email, req.ticket.projectId))) return res.status(403).end();
+  await rejectTicket(req.ticket.id, req.user.email, req.body.text);
+  res.status(204).end();
+}
+
+export async function getEvents(req: Req, res: Res) {
+  res.json(await listEvents(req.ticket.id));
+}
+
+export async function getRuns(req: Req, res: Res) {
+  try {
+    res.json(await listRuns(req.ticket.id));
+  } catch {
+    res.status(503).json({ error: "runner unavailable" });
+  }
+}
+TS
+cat > services/api/src/tickets/runs.ts <<'TS'
+import { runnerDb } from "../runner-db";
+
 export async function listRuns(ticketId: string) {
-  return db.selectFrom("runs").select(["id", "status", "startedAt"]).where("ticketId", "=", ticketId).execute();
+  return runnerDb.selectFrom("runs").select(["id", "status", "startedAt"]).where("ticketId", "=", ticketId).execute();
 }
 TS
 cat > apps/web/src/conversations/Bubble.tsx <<'TSX'
 type Props = { role: "user" | "assistant"; text: string };
 
-/** A conversation has one user, so user bubbles are always "You". */
 export function Bubble({ role, text }: Props) {
   return (
     <div className={`bubble bubble-${role}`}>
@@ -106,13 +175,20 @@ export function TicketPage({ id }: { id: string }) {
 }
 TSX
 cat > apps/web/src/api.ts <<'TS'
-export type Ticket = { id: string; title: string; status: string };
+export type Ticket = { id: string; title: string; status: string; projectId: string };
 export type TicketEvent = { kind: "approved" | "rejected" | "feedback" | "conversation_ended"; actorEmail: string; body: string | null; createdAt: string };
 export type Run = { id: string; status: string; startedAt: string };
-export declare function getTicket(id: string): Promise<Ticket>;
-export declare function getEvents(id: string): Promise<TicketEvent[]>;
-export declare function getRuns(id: string): Promise<Run[]>;
-export declare function getMe(): Promise<{ email: string }>;
+
+async function get<T>(path: string): Promise<T> {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return res.json();
+}
+
+export const getTicket = (id: string) => get<Ticket>(`/api/tickets/${id}`);
+export const getEvents = (id: string) => get<TicketEvent[]>(`/api/tickets/${id}/events`);
+export const getRuns = (id: string) => get<Run[]>(`/api/tickets/${id}/runs`);
+export const getMe = () => get<{ email: string }>("/api/me");
 TS
 cat > docs/specs/ticket-thread.md <<'MD'
 # Ticket thread

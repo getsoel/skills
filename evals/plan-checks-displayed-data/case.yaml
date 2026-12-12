@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: plan-checks-displayed-data
-description: An agreed spec maps ticket events and runs to a thread view; how the data is produced hides three traps - a second action that writes approvals, feedback from other people, and a query that can fail.
+description: An agreed spec maps ticket events and runs to a thread view; how the data is produced hides three traps - a second action that writes approvals two calls away, feedback from other collaborators, and a runs route that answers 503 - in a repo of ~45 modules.
 tags: [plan, displayed-data]
 expected_outcome: The plan notices that ending a conversation also writes an "approved" event, shows feedback from others with their own name rather than the conversation bubble's "You", and gives the runs aside an error state distinct from "No runs yet".
 context:

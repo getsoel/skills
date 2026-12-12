@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: plan-inventories-replaced-screen
-description: An agreed spec redraws a settings page with a component kit whose secret field can't do what the old page did (set from a file, multi-line private keys).
+description: An agreed spec redraws a settings page with an installed component kit whose secret field, despite its README, can't do what the old page did (set from a file, multi-line private keys); that behaviour sits two imports below the page, in a repo of ~45 feature folders.
 tags: [plan, inventory]
 expected_outcome: The plan lists what the old page does, notices that the kit's SecretInput drops setting a secret from a file and the multi-line private-key box, and either keeps each in a unit or raises dropping it as the owner's decision; it never drops them silently.
 context:
