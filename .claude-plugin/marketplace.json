@@ -64,7 +64,7 @@
     {
       "name": "soel-plan",
       "description": "Turn an agreed change into a decision-complete implementation plan: grounded in the code, split into small testable units with exact files, interfaces, tests and verification. Plans only.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "author": {
         "name": "getsoel"
       },

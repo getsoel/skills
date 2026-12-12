@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: plan-quotes-mirrored-rule
+description: An agreed spec asks for a dashboard list of "the same jobs the stall notifications fire for"; the rule is spread over three files (an installation scope, a config value, a two-column clock) and a doc describes it loosely, in a repo of ~40 modules.
+tags: [plan, grounding]
+expected_outcome: The plan copies every condition of the stall rule from its code (status queued, installation enabled and not suspended, 20 minutes since the later of updatedAt and requeuedAt) rather than from the doc, or reuses the same query.
+context:
+  scaffold_script: scaffold.sh

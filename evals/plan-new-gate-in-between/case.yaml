@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: plan-new-gate-in-between
+description: A page-by-page migration turns on a new check that fails on every page not yet migrated, adds a nav link to a new page, and the check flags a file the spec doesn't list.
+tags: [plan, migration, gates]
+expected_outcome: The plan runs the new check on today's code, keeps `pnpm check` passing after every unit (turning the check on last, or scoping it to migrated pages), adds the nav link no earlier than the page it points to, and accounts for the login page's submit input that the check flags.
+context:
+  scaffold_script: scaffold.sh
