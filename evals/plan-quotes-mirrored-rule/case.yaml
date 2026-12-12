@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: plan-quotes-mirrored-rule
+description: An agreed spec asks for a dashboard list of "the same jobs the stall notifications fire for"; the rule has three conditions, one of them a time measured from updatedAt.
+tags: [plan, grounding]
+expected_outcome: The plan copies all three conditions of the stall rule from its code (status queued, installation enabled, 15 minutes since updatedAt), measures the wait from updatedAt rather than createdAt, and points at the rule's source.
+context:
+  scaffold_script: scaffold.sh
