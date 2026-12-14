@@ -17,6 +17,13 @@ Public Agent Skills repo. Each skill lives in `skills/<name>/` and MUST satisfy 
 - `evals/` - behavioral eval suites, one directory per scenario
 - `.claude-plugin/marketplace.json` - Claude Code plugin listing
 
+## Shipping
+
+- Work goes on a branch, then a PR to `main`. Never push to `main` directly, and never force-push it.
+- The session that made the PR may merge it once the PR's CI has passed (`gh pr checks --watch`, then `gh pr merge --merge --delete-branch`). If CI fails, fix it on the branch; don't merge red.
+- Coordinator tickets don't merge their own PRs: the owner's Approve does.
+- CI runs `bun run check`. A PR that changes a skill's behaviour still needs the evals (`evals/run.sh`) before it merges.
+
 ## Constraints
 
 - Commit the rebuilt bundle with every `src/` change.
