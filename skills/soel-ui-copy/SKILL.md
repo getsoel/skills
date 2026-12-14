@@ -1,8 +1,7 @@
 ---
 name: soel-ui-copy
-description: Rewrite the text an interface shows - labels, errors, empty states, dialogs, toasts, docs and marketing copy - so users know what happened, what matters and what to do next, without AI-sounding filler. Grounds every claim in the product, keeps one term per concept across screens, and never breaks the build, a test or a load-bearing string. Use when the user asks to improve, clarify, review, humanize or de-AI UI copy, microcopy, UX writing or docs prose in a set of files, a feature or a diff.
+description: Rewrite the text an interface shows (labels, errors, empty states, dialogs, toasts, docs and marketing copy) so users know what happened and what to do next, without AI-sounding filler, claims the product can't back, synonyms for one concept, or a broken build, test or load-bearing string. Use when asked to improve, clarify, review or de-AI UI copy, microcopy or docs prose, or when a repo's instructions call for a copy pass on text a change adds or rewrites.
 license: MIT
-disable-model-invocation: true
 metadata:
   author: getsoel
   repository: https://github.com/getsoel/skills

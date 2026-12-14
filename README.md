@@ -11,7 +11,7 @@ Agent skills from getsoel. Every skill follows the [Agent Skills spec](https://a
 | [`soel-ui-copy`](skills/soel-ui-copy/SKILL.md) | Rewrites the text an interface shows (labels, errors, empty states, dialogs, docs and marketing copy) so users know what happened and what to do next, without AI-sounding filler. Grounds every claim in the product, keeps one term per concept across screens, and moves tests and build checks along with the wording it changes. Adapted from [Impeccable](https://github.com/pbakaus/impeccable)'s `clarify`. |
 | [`soel-handoff`](skills/soel-handoff/SKILL.md) | Writes a dated handoff document so a fresh agent, a colleague or a forked side task can pick up the work cold. Checks the current state first and marks every claim verified or assumed, keeps the decisions and why, and links specs, issues and diffs instead of copying them. Adapted from [Matt Pocock's skills](https://github.com/mattpocock/skills)' `handoff`. |
 
-`soel-handoff`, `soel-no-comments` and `soel-ui-copy` run only when you ask. In Claude Code they are hidden from the model, so start them yourself, e.g. `/soel-handoff for the prototype session`.
+`soel-handoff` and `soel-no-comments` run only when you ask. In Claude Code they are hidden from the model, so start them yourself, e.g. `/soel-handoff for the prototype session`.
 
 ## Install
 
