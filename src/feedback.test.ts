@@ -55,10 +55,13 @@ test("rejects a broken setting or a missing body", () => {
   expect(() => planFeedback({ ...request, bodyFile: join(dir, "none.md") }, good)).toThrow("no body file");
 });
 
-test("reports a command that fails, is missing or hangs", () => {
+test("reports a command that fails or is missing", () => {
   expect(() => runFeedback(["node", "-e", "console.error('not signed in'); process.exit(1)"])).toThrow("exited 1: not signed in");
   expect(() => runFeedback(["soel-context-no-such-command"])).toThrow("could not run");
-  expect(() => runFeedback(["node", "-e", "setTimeout(() => {}, 5000)"], 100)).toThrow("could not run");
+});
+
+test("warns that a command stopped by the timeout may have filed", () => {
+  expect(() => runFeedback(["node", "-e", "setTimeout(() => {}, 5000)"], 100)).toThrow("may have been filed");
 });
 
 test("bundle: files through the user's command without a shell", () => {

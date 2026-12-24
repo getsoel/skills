@@ -80,6 +80,8 @@ node .claude/skills/soel-context/scripts/soel-context.mjs check --quiet
 }
 ```
 
+Pass the title as `--title={title}`, in one argument. As an argument of its own, a title starting with `-` can be read as an option.
+
 `projects` maps the repo that owns a fix to whatever your command calls it. Without a setting, `reflect` records the request as pending on your machine.
 
 Exclude foreign instruction files (vendored or legacy `CLAUDE.md`) by listing literal paths in a `.contextignore` at the repo root.

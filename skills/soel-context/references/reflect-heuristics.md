@@ -52,11 +52,11 @@ A change request goes to the repo that owns the fix. The user can set a command 
 
     soel-context feedback <owner/repo> --title "<title>" --body-file <file>
 
-- Write the body to a temporary file outside the repo. It must make sense without this session: what the user said, word for word; what the agent did; the versions involved (the skill's or library's); the repo or app it came from; the change asked for.
+- Write the body to a temporary file outside the repo, created with mode 600 (`mktemp` does this), and delete it once the request is filed. It must make sense without this session: what the user said, word for word; what the agent did; the versions involved (the skill's or library's); the repo or app it came from; the change asked for.
 - Title and body describe the owner's behavior ("the plan skips X"), not this app's feature.
 - Show the title and body in the confirm batch: the user is approving what leaves this repo. For a public destination, leave out anything private.
 - `--dry-run` shows the command without running it. Never write or edit the setting on your own.
-- "Not filed" (no setting, or the repo isn't in it) or a failed command: keep the draft, show it to the user, and record it pending. Don't file it another way.
+- "Not filed" (no setting, or the repo isn't in it) or a failed command: keep the draft, show it to the user, and record it pending. Don't file it another way. If the failure says it may have been filed, have the user check before anyone files it again.
 - Filed or not, record it pending under §Pending source fixes. A correction with no failed call has no signature: use a short description of the behavior, and put the ticket or issue the command printed in the fix text.
 
 ## Pending source fixes

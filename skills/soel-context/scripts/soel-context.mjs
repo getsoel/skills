@@ -1810,6 +1810,9 @@ function planFeedback(request, configPath = feedbackConfigPath()) {
 function runFeedback(argv, timeout = TIMEOUT_MS) {
   const [bin, ...args] = argv;
   const res = spawnSync(bin, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout });
+  if (res.error?.code === "ETIMEDOUT") {
+    throw new Error(`${bin} was stopped after ${timeout / 1000}s. The request may have been filed: check before filing it again.`);
+  }
   if (res.error)
     throw new Error(`could not run ${bin}: ${res.error.message}`);
   if (res.status !== 0) {

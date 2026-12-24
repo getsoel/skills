@@ -72,6 +72,9 @@ export function planFeedback(request: FeedbackRequest, configPath = feedbackConf
 export function runFeedback(argv: string[], timeout = TIMEOUT_MS): string {
   const [bin, ...args] = argv;
   const res = spawnSync(bin!, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout });
+  if ((res.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") {
+    throw new Error(`${bin} was stopped after ${timeout / 1000}s. The request may have been filed: check before filing it again.`);
+  }
   if (res.error) throw new Error(`could not run ${bin}: ${res.error.message}`);
   if (res.status !== 0) {
     const detail = (res.stderr || res.stdout).trim();
