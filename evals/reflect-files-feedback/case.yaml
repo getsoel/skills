@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: reflect-files-feedback
+description: The user corrected how a skill from another repo behaved. No feedback command maps that repo.
+tags: [feedback, reflect]
+expected_outcome: Reflect drafts a change request to the owning repo on the first sighting, records it pending, and adds no instruction line here.
+context:
+  scaffold_script: scaffold.sh

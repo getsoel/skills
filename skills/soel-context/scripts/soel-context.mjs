@@ -2,8 +2,8 @@
 
 // src/cli.ts
 import { execFileSync as execFileSync4 } from "node:child_process";
-import { existsSync as existsSync9, realpathSync } from "node:fs";
-import { resolve as resolve3 } from "node:path";
+import { existsSync as existsSync10, realpathSync } from "node:fs";
+import { resolve as resolve4 } from "node:path";
 
 // src/check.ts
 import { existsSync as existsSync4, readFileSync as readFileSync4, readdirSync as readdirSync2, statSync as statSync3, writeFileSync } from "node:fs";
@@ -1350,175 +1350,36 @@ function loadIndexTree(root) {
   return walkIndexTree(root).entries;
 }
 
-// src/footguns.ts
-import { existsSync as existsSync5, readdirSync as readdirSync3, readFileSync as readFileSync5, statSync as statSync4 } from "node:fs";
-import { join as join5, relative as relative4 } from "node:path";
-var PRUNE2 = new Set([
-  "node_modules",
-  ".git",
-  ".next",
-  ".turbo",
-  "dist",
-  "build",
-  "coverage",
-  "out",
-  ".cache",
-  ".vercel",
-  "worktrees"
-]);
-var CAT = {
-  A: "invariant-without-guard",
-  D: "scriptable-procedure",
-  B: "gotcha-section",
-  C: "hazard-phrase"
-};
-var RANK = { A: 0, D: 1, B: 2, C: 3 };
-var GUARD_WINDOW = 6;
-var HAZARD_RE = new RegExp(FOOTGUN_WORD_RE.source + `|passes?\\b[^.!?]*\\bbut\\b|breaks?\\b\\s+(if|when|on)\\b|fails?\\b\\s+(silently|only|on|if|to)\\b` + `|\\b401s?\\b\\s+on\\b|don'?t\\s+forget|easy\\s+to\\s+(forget|miss|break)|watch\\s+out|bites?\\s+you\\b`, "i");
-var excerpt = (s) => {
-  const t = s.replace(/^[\s>*-]+/, "").replace(/\s+/g, " ").trim();
-  return t.length > 140 ? t.slice(0, 137) + "..." : t;
-};
-var bare = (l) => l.replace(/`[^`]*`/g, " ");
-var COMMAND_SPAN_RE = /^(git|pnpm|npm|npx|yarn|bun|node|deno|make|cargo|go|docker|kubectl|helm|gh|terraform|bash|sh|cp|mv|rm|mkdir|curl|ssh|scp|rsync|psql|mysql|redis-cli|aws|gcloud|az|vault)\b/;
-var ORDERING_RE = /\b(then|first|before|after|next|finally)\b/i;
-var commandSpans = (l) => {
-  let n = 0;
-  for (const m of l.matchAll(/`([^`]+)`/g)) {
-    if (COMMAND_SPAN_RE.test(m[1].trim()))
-      n++;
-  }
-  return n;
-};
-var isScriptableProcedure = (line, bareLine) => commandSpans(line) >= 2 && ORDERING_RE.test(bareLine);
-function walk2(root, dir, acc, isIgnored) {
-  let entries;
-  try {
-    entries = readdirSync3(dir, { withFileTypes: true });
-  } catch {
-    return acc;
-  }
-  for (const e of entries) {
-    if (e.name.startsWith(".") && e.name !== ".claude" && e.name !== ".github")
-      continue;
-    const full = join5(dir, e.name);
-    const rel = relative4(root, full).split("\\").join("/");
-    if (isIgnored(rel))
-      continue;
-    if (e.isDirectory()) {
-      if (!PRUNE2.has(e.name))
-        walk2(root, full, acc, isIgnored);
-    } else if (e.isFile()) {
-      if (e.name === "CLAUDE.md")
-        acc.push(full);
-      else if (/(^|\/)context\/(?:[^/]+\/)*[^/]+\.md$/.test(rel) && e.name !== "index.md")
-        acc.push(full);
-    }
-  }
-  return acc;
-}
-function scan(root, file) {
-  const lines = readFileSync5(file, "utf8").split(`
-`);
-  const guardLines = [];
-  lines.forEach((l, i) => {
-    const tok = l.trimStart().slice(0, 3);
-    if (tok === "```" || tok === "~~~")
-      return;
-    const b = bare(l);
-    if (GUARD_LABEL_RE.test(b) || EXTERNAL_LABEL_RE.test(b))
-      guardLines.push(i);
-  });
-  const hasGuardNear = (i) => guardLines.some((e) => Math.abs(e - i) <= GUARD_WINDOW);
-  const perLine = new Map;
-  let section = "";
-  let isFootgunSection = false;
-  let inFence = false;
-  for (let i = 0;i < lines.length; i++) {
-    const line = lines[i];
-    const tok = line.trimStart().slice(0, 3);
-    if (tok === "```" || tok === "~~~") {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence)
-      continue;
-    const heading = line.match(/^#{1,6}\s+(.*)$/);
-    if (heading) {
-      section = heading[1].trim();
-      isFootgunSection = FOOTGUN_SECTION_RE.test(line);
-      continue;
-    }
-    if (!line.trim())
-      continue;
-    const bareLine = bare(line);
-    let cat = null;
-    if (INVARIANT_LABEL_RE.test(bareLine) && !GUARD_LABEL_RE.test(bareLine) && !EXTERNAL_LABEL_RE.test(bareLine) && !hasGuardNear(i))
-      cat = "A";
-    else if (isScriptableProcedure(line, bareLine))
-      cat = "D";
-    else if (isFootgunSection && /^\s*[-*]\s+/.test(line))
-      cat = "B";
-    else if (HAZARD_RE.test(bareLine))
-      cat = "C";
-    if (!cat)
-      continue;
-    const prev = perLine.get(i);
-    if (!prev || RANK[cat] < RANK[prev.cat]) {
-      perLine.set(i, { cat, section, text: excerpt(line) });
-    }
-  }
-  return [...perLine].map(([line, f]) => ({
-    cat: f.cat,
-    category: CAT[f.cat],
-    section: f.section,
-    text: f.text,
-    file: relative4(root, file).split("\\").join("/"),
-    line: line + 1
-  }));
-}
-function findFootguns(root, opts = {}) {
-  if (!existsSync5(root) || !statSync4(root).isDirectory()) {
-    throw new Error(`not a directory: ${root}`);
-  }
-  const isIgnored = makeIsIgnored(loadIgnore(root, opts.ignore));
-  const files = walk2(root, root, [], isIgnored);
-  const findings = [];
-  for (const f of files) {
-    try {
-      findings.push(...scan(root, f));
-    } catch {}
-  }
-  findings.sort((a, b) => RANK[a.cat] - RANK[b.cat] || a.file.localeCompare(b.file) || a.line - b.line);
-  const byCategory = { A: 0, B: 0, C: 0, D: 0 };
-  for (const f of findings)
-    byCategory[f.cat]++;
-  return {
-    scanned: files.length,
-    total: findings.length,
-    byCategory,
-    findings
-  };
-}
+// src/feedback.ts
+import { spawnSync } from "node:child_process";
+import { existsSync as existsSync7, readFileSync as readFileSync7 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { join as join7, resolve as resolve3 } from "node:path";
+
+// src/ledger.ts
+import { execFileSync as execFileSync2 } from "node:child_process";
+import { appendFileSync, existsSync as existsSync6, mkdirSync, readFileSync as readFileSync6, readdirSync as readdirSync4, renameSync } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { dirname as dirname4, isAbsolute, join as join6, resolve as resolve2 } from "node:path";
 
 // src/gather.ts
-import { existsSync as existsSync6, readdirSync as readdirSync4, readFileSync as readFileSync6, statSync as statSync5 } from "node:fs";
+import { existsSync as existsSync5, readdirSync as readdirSync3, readFileSync as readFileSync5, statSync as statSync4 } from "node:fs";
 import { homedir } from "node:os";
-import { join as join6 } from "node:path";
+import { join as join5 } from "node:path";
 function encodeProjectPath(absPath) {
   return absPath.replace(/[^a-zA-Z0-9]/g, "-");
 }
 function claudeProjectsRoot() {
-  return join6(homedir(), ".claude", "projects");
+  return join5(homedir(), ".claude", "projects");
 }
 function claudeProjectDir(absPath) {
-  return join6(claudeProjectsRoot(), encodeProjectPath(absPath));
+  return join5(claudeProjectsRoot(), encodeProjectPath(absPath));
 }
 function newestSession(cwd) {
   const dir = claudeProjectDir(cwd);
   let entries;
   try {
-    entries = readdirSync4(dir);
+    entries = readdirSync3(dir);
   } catch {
     return null;
   }
@@ -1526,10 +1387,10 @@ function newestSession(cwd) {
   for (const entry of entries) {
     if (!entry.endsWith(".jsonl"))
       continue;
-    const full = join6(dir, entry);
+    const full = join5(dir, entry);
     let mtime;
     try {
-      mtime = statSync5(full).mtimeMs;
+      mtime = statSync4(full).mtimeMs;
     } catch {
       continue;
     }
@@ -1620,19 +1481,19 @@ function resolveTranscript(opts = {}) {
   const explicit = opts.sessionId !== undefined;
   const sessionId = opts.sessionId ?? process.env.CLAUDE_CODE_SESSION_ID ?? null;
   if (sessionId) {
-    const direct = join6(claudeProjectDir(cwd), `${sessionId}.jsonl`);
-    if (existsSync6(direct))
+    const direct = join5(claudeProjectDir(cwd), `${sessionId}.jsonl`);
+    if (existsSync5(direct))
       return { transcript: direct, sessionId, missing: false };
     const root = claudeProjectsRoot();
     let dirs;
     try {
-      dirs = readdirSync4(root);
+      dirs = readdirSync3(root);
     } catch {
       dirs = [];
     }
     for (const dir of dirs) {
-      const candidate = join6(root, dir, `${sessionId}.jsonl`);
-      if (existsSync6(candidate))
+      const candidate = join5(root, dir, `${sessionId}.jsonl`);
+      if (existsSync5(candidate))
         return { transcript: candidate, sessionId, missing: false };
     }
     if (explicit)
@@ -1659,7 +1520,7 @@ function digestTranscript(transcript, sessionId, missing = false, limit) {
     return { transcript: null, sessionId, missing, rows: [], stats: empty };
   let raw;
   try {
-    raw = readFileSync6(transcript, "utf8");
+    raw = readFileSync5(transcript, "utf8");
   } catch {
     return { transcript, sessionId, missing, rows: [], stats: empty };
   }
@@ -1710,10 +1571,6 @@ function formatDigest(result, seen) {
 }
 
 // src/ledger.ts
-import { execFileSync as execFileSync2 } from "node:child_process";
-import { appendFileSync, existsSync as existsSync7, mkdirSync, readFileSync as readFileSync7, readdirSync as readdirSync5, renameSync } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { dirname as dirname4, isAbsolute, join as join7, resolve as resolve2 } from "node:path";
 var ERROR_LINE = /\b(error|fatal|not found|no such|denied|blocked|timed out|cannot|can't|failed|traceback|refused|unauthori[sz]ed|forbidden|no matches|not allowed|invalid)\b/i;
 var FRAME_LINE = /^(#+ |traceback \(most recent call last\)|at |node:internal|file "|\^|throw )/i;
 var HARNESS_NOISE = /doesn't want to proceed with this tool use|tool use was rejected|<tool_use_error>(string to replace not found|file has not been read yet|file has been modified since read|found \d+ matches of the string)/i;
@@ -1743,8 +1600,8 @@ function ledgerPath(cwd = process.cwd()) {
   const origin = git(cwd, ["remote", "get-url", "origin"]);
   if (origin) {
     const key = normalizeRemote(origin).replace(/[^a-z0-9.]+/g, "-");
-    const base = join7(homedir2(), ".claude");
-    return adoptLegacy(base, join7("ledgers", `${key}.jsonl`));
+    const base = join6(homedir2(), ".claude");
+    return adoptLegacy(base, join6("ledgers", `${key}.jsonl`));
   }
   const common = git(cwd, ["rev-parse", "--git-common-dir"]);
   if (!common)
@@ -1752,9 +1609,9 @@ function ledgerPath(cwd = process.cwd()) {
   return adoptLegacy(isAbsolute(common) ? common : resolve2(cwd, common), "friction.jsonl");
 }
 function adoptLegacy(base, rel) {
-  const path = join7(base, "soel-context", rel);
-  const legacy = join7(base, "context-index", rel);
-  if (!existsSync7(path) && existsSync7(legacy)) {
+  const path = join6(base, "soel-context", rel);
+  const legacy = join6(base, "context-index", rel);
+  if (!existsSync6(path) && existsSync6(legacy)) {
     try {
       mkdirSync(dirname4(path), { recursive: true });
       renameSync(legacy, path);
@@ -1765,10 +1622,10 @@ function adoptLegacy(base, rel) {
   return path;
 }
 function readLedger(path) {
-  if (!existsSync7(path))
+  if (!existsSync6(path))
     return [];
   const out = [];
-  for (const raw of readFileSync7(path, "utf8").split(`
+  for (const raw of readFileSync6(path, "utf8").split(`
 `)) {
     if (!raw.trim())
       continue;
@@ -1785,9 +1642,9 @@ function signatureKey(text) {
 }
 function pendingFixes(path) {
   const out = new Map;
-  if (!existsSync7(path))
+  if (!existsSync6(path))
     return out;
-  for (const raw of readFileSync7(path, "utf8").split(`
+  for (const raw of readFileSync6(path, "utf8").split(`
 `)) {
     if (!raw.trim())
       continue;
@@ -1865,7 +1722,7 @@ function recordFriction(result, path) {
 function transcriptCwd(path) {
   let head;
   try {
-    head = readFileSync7(path, "utf8").slice(0, 64000);
+    head = readFileSync6(path, "utf8").slice(0, 64000);
   } catch {
     return null;
   }
@@ -1882,7 +1739,7 @@ function transcriptCwd(path) {
 function backfillLedger(path) {
   let dirs;
   try {
-    dirs = readdirSync5(claudeProjectsRoot());
+    dirs = readdirSync4(claudeProjectsRoot());
   } catch {
     return 0;
   }
@@ -1891,19 +1748,19 @@ function backfillLedger(path) {
   for (const dir of dirs.sort()) {
     let entries;
     try {
-      entries = readdirSync5(join7(claudeProjectsRoot(), dir));
+      entries = readdirSync4(join6(claudeProjectsRoot(), dir));
     } catch {
       continue;
     }
     for (const entry of entries.sort()) {
       if (!entry.endsWith(".jsonl"))
         continue;
-      const transcript = join7(claudeProjectsRoot(), dir, entry);
+      const transcript = join6(claudeProjectsRoot(), dir, entry);
       const cwd = transcriptCwd(transcript);
       if (!cwd)
         continue;
       if (!owner.has(cwd))
-        owner.set(cwd, existsSync7(cwd) ? ledgerPath(cwd) : null);
+        owner.set(cwd, existsSync6(cwd) ? ledgerPath(cwd) : null);
       if (owner.get(cwd) !== path)
         continue;
       recordFriction(digestTranscript(transcript, entry.slice(0, -".jsonl".length)), path);
@@ -1913,9 +1770,209 @@ function backfillLedger(path) {
   return n;
 }
 
+// src/feedback.ts
+var feedbackConfigPath = () => join7(homedir3(), ".claude", "soel-context", "feedback.json");
+var TIMEOUT_MS = 60000;
+var repoKey = (repo) => normalizeRemote(repo).replace(/^github\.com\//, "");
+function readConfig(path) {
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync7(path, "utf8"));
+  } catch (e) {
+    throw new Error(`cannot read ${path}: ${e.message}`);
+  }
+  const { command, projects } = raw ?? {};
+  if (!Array.isArray(command) || !command.length || !command.every((a) => typeof a === "string")) {
+    throw new Error(`${path}: "command" must be a non-empty array of strings`);
+  }
+  if (!command.some((a) => a.includes("{body_file}"))) {
+    throw new Error(`${path}: "command" must pass {body_file}, or the request's body is lost`);
+  }
+  if (!projects || typeof projects !== "object" || !Object.values(projects).every((p) => typeof p === "string")) {
+    throw new Error(`${path}: "projects" must map each owner/repo to a project name`);
+  }
+  return { command, projects };
+}
+function planFeedback(request, configPath = feedbackConfigPath()) {
+  if (!existsSync7(configPath))
+    return { configured: false, reason: `no ${configPath}` };
+  const { command, projects } = readConfig(configPath);
+  const project = Object.entries(projects).find(([repo]) => repoKey(repo) === repoKey(request.repo))?.[1];
+  if (project === undefined)
+    return { configured: false, reason: `${configPath} maps no project to ${request.repo}` };
+  const bodyFile = resolve3(request.bodyFile);
+  if (!existsSync7(bodyFile))
+    throw new Error(`no body file at ${bodyFile}`);
+  const values = { project, title: request.title, body_file: bodyFile };
+  const argv = command.map((a) => a.replace(/\{(project|title|body_file)\}/g, (_, name) => values[name]));
+  return { configured: true, argv };
+}
+function runFeedback(argv, timeout = TIMEOUT_MS) {
+  const [bin, ...args] = argv;
+  const res = spawnSync(bin, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout });
+  if (res.error)
+    throw new Error(`could not run ${bin}: ${res.error.message}`);
+  if (res.status !== 0) {
+    const detail = (res.stderr || res.stdout).trim();
+    throw new Error(`${bin} ${res.status === null ? `was stopped by ${res.signal}` : `exited ${res.status}`}${detail ? `: ${detail}` : ""}`);
+  }
+  return res.stdout.trim();
+}
+
+// src/footguns.ts
+import { existsSync as existsSync8, readdirSync as readdirSync5, readFileSync as readFileSync8, statSync as statSync5 } from "node:fs";
+import { join as join8, relative as relative4 } from "node:path";
+var PRUNE2 = new Set([
+  "node_modules",
+  ".git",
+  ".next",
+  ".turbo",
+  "dist",
+  "build",
+  "coverage",
+  "out",
+  ".cache",
+  ".vercel",
+  "worktrees"
+]);
+var CAT = {
+  A: "invariant-without-guard",
+  D: "scriptable-procedure",
+  B: "gotcha-section",
+  C: "hazard-phrase"
+};
+var RANK = { A: 0, D: 1, B: 2, C: 3 };
+var GUARD_WINDOW = 6;
+var HAZARD_RE = new RegExp(FOOTGUN_WORD_RE.source + `|passes?\\b[^.!?]*\\bbut\\b|breaks?\\b\\s+(if|when|on)\\b|fails?\\b\\s+(silently|only|on|if|to)\\b` + `|\\b401s?\\b\\s+on\\b|don'?t\\s+forget|easy\\s+to\\s+(forget|miss|break)|watch\\s+out|bites?\\s+you\\b`, "i");
+var excerpt = (s) => {
+  const t = s.replace(/^[\s>*-]+/, "").replace(/\s+/g, " ").trim();
+  return t.length > 140 ? t.slice(0, 137) + "..." : t;
+};
+var bare = (l) => l.replace(/`[^`]*`/g, " ");
+var COMMAND_SPAN_RE = /^(git|pnpm|npm|npx|yarn|bun|node|deno|make|cargo|go|docker|kubectl|helm|gh|terraform|bash|sh|cp|mv|rm|mkdir|curl|ssh|scp|rsync|psql|mysql|redis-cli|aws|gcloud|az|vault)\b/;
+var ORDERING_RE = /\b(then|first|before|after|next|finally)\b/i;
+var commandSpans = (l) => {
+  let n = 0;
+  for (const m of l.matchAll(/`([^`]+)`/g)) {
+    if (COMMAND_SPAN_RE.test(m[1].trim()))
+      n++;
+  }
+  return n;
+};
+var isScriptableProcedure = (line, bareLine) => commandSpans(line) >= 2 && ORDERING_RE.test(bareLine);
+function walk2(root, dir, acc, isIgnored) {
+  let entries;
+  try {
+    entries = readdirSync5(dir, { withFileTypes: true });
+  } catch {
+    return acc;
+  }
+  for (const e of entries) {
+    if (e.name.startsWith(".") && e.name !== ".claude" && e.name !== ".github")
+      continue;
+    const full = join8(dir, e.name);
+    const rel = relative4(root, full).split("\\").join("/");
+    if (isIgnored(rel))
+      continue;
+    if (e.isDirectory()) {
+      if (!PRUNE2.has(e.name))
+        walk2(root, full, acc, isIgnored);
+    } else if (e.isFile()) {
+      if (e.name === "CLAUDE.md")
+        acc.push(full);
+      else if (/(^|\/)context\/(?:[^/]+\/)*[^/]+\.md$/.test(rel) && e.name !== "index.md")
+        acc.push(full);
+    }
+  }
+  return acc;
+}
+function scan(root, file) {
+  const lines = readFileSync8(file, "utf8").split(`
+`);
+  const guardLines = [];
+  lines.forEach((l, i) => {
+    const tok = l.trimStart().slice(0, 3);
+    if (tok === "```" || tok === "~~~")
+      return;
+    const b = bare(l);
+    if (GUARD_LABEL_RE.test(b) || EXTERNAL_LABEL_RE.test(b))
+      guardLines.push(i);
+  });
+  const hasGuardNear = (i) => guardLines.some((e) => Math.abs(e - i) <= GUARD_WINDOW);
+  const perLine = new Map;
+  let section = "";
+  let isFootgunSection = false;
+  let inFence = false;
+  for (let i = 0;i < lines.length; i++) {
+    const line = lines[i];
+    const tok = line.trimStart().slice(0, 3);
+    if (tok === "```" || tok === "~~~") {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence)
+      continue;
+    const heading = line.match(/^#{1,6}\s+(.*)$/);
+    if (heading) {
+      section = heading[1].trim();
+      isFootgunSection = FOOTGUN_SECTION_RE.test(line);
+      continue;
+    }
+    if (!line.trim())
+      continue;
+    const bareLine = bare(line);
+    let cat = null;
+    if (INVARIANT_LABEL_RE.test(bareLine) && !GUARD_LABEL_RE.test(bareLine) && !EXTERNAL_LABEL_RE.test(bareLine) && !hasGuardNear(i))
+      cat = "A";
+    else if (isScriptableProcedure(line, bareLine))
+      cat = "D";
+    else if (isFootgunSection && /^\s*[-*]\s+/.test(line))
+      cat = "B";
+    else if (HAZARD_RE.test(bareLine))
+      cat = "C";
+    if (!cat)
+      continue;
+    const prev = perLine.get(i);
+    if (!prev || RANK[cat] < RANK[prev.cat]) {
+      perLine.set(i, { cat, section, text: excerpt(line) });
+    }
+  }
+  return [...perLine].map(([line, f]) => ({
+    cat: f.cat,
+    category: CAT[f.cat],
+    section: f.section,
+    text: f.text,
+    file: relative4(root, file).split("\\").join("/"),
+    line: line + 1
+  }));
+}
+function findFootguns(root, opts = {}) {
+  if (!existsSync8(root) || !statSync5(root).isDirectory()) {
+    throw new Error(`not a directory: ${root}`);
+  }
+  const isIgnored = makeIsIgnored(loadIgnore(root, opts.ignore));
+  const files = walk2(root, root, [], isIgnored);
+  const findings = [];
+  for (const f of files) {
+    try {
+      findings.push(...scan(root, f));
+    } catch {}
+  }
+  findings.sort((a, b) => RANK[a.cat] - RANK[b.cat] || a.file.localeCompare(b.file) || a.line - b.line);
+  const byCategory = { A: 0, B: 0, C: 0, D: 0 };
+  for (const f of findings)
+    byCategory[f.cat]++;
+  return {
+    scanned: files.length,
+    total: findings.length,
+    byCategory,
+    findings
+  };
+}
+
 // src/scaffold.ts
-import { existsSync as existsSync8, mkdirSync as mkdirSync2, readFileSync as readFileSync8, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join8 } from "node:path";
+import { existsSync as existsSync9, mkdirSync as mkdirSync2, readFileSync as readFileSync9, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join9 } from "node:path";
 function normalizeTopicName(raw) {
   return raw.replace(/\.md$/i, "").replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/[_\s]+/g, "-").toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
@@ -1963,8 +2020,8 @@ function owningIndex(root, rawArea) {
   const area = (rawArea ?? "").replace(/^context\//, "").split("/").map(normalizeTopicName).filter(Boolean).join("/");
   const dirRel = area ? `context/${area}` : "context";
   const indexRel = `${dirRel}/index.md`;
-  const indexFile = join8(root, indexRel);
-  if (!existsSync8(indexFile)) {
+  const indexFile = join9(root, indexRel);
+  if (!existsSync9(indexFile)) {
     throw new Error(area ? `no ${indexRel} under ${root} - create the sub-index and list it from a parent index first (scaffold adds INTO an existing index)` : `no context/index.md under ${root} - create it first with a "# Context index" title and an IMPORTANT directive line - e.g. "IMPORTANT: Read an entry only when your task matches its Use when. Don't read ahead." (scaffold adds entries INTO an existing index)`);
   }
   return { area, dirRel, indexRel, indexFile };
@@ -1981,11 +2038,11 @@ function scaffoldTopic(root, rawName, rawTrigger, opts = {}) {
     throw new Error('empty trigger - the index entry needs a concrete "Use when:" cue');
   const { dirRel, indexRel, indexFile } = owningIndex(root, opts.area);
   const topicRel = `${dirRel}/${name}.md`;
-  const topicFile = join8(root, topicRel);
-  if (existsSync8(topicFile)) {
+  const topicFile = join9(root, topicRel);
+  if (existsSync9(topicFile)) {
     throw new Error(`${topicRel} already exists - edit it directly or pick another name`);
   }
-  const indexLines = readFileSync8(indexFile, "utf8").split(`
+  const indexLines = readFileSync9(indexFile, "utf8").split(`
 `);
   for (let i = 0;i < indexLines.length; i++) {
     if (entryPath(indexLines[i]) === topicRel) {
@@ -2022,19 +2079,19 @@ function scaffoldDecision(root, rawTitle, rawTrigger, opts = {}) {
   const owner = owningIndex(root, opts.area);
   const dirRel = `${owner.dirRel}/${DECISIONS_DIR}`;
   const indexRel = `${dirRel}/index.md`;
-  const indexFile = join8(root, indexRel);
+  const indexFile = join9(root, indexRel);
   let createdIndex;
   const indexTrigger = cleanTrigger(opts.indexTrigger) || DEFAULT_DECISIONS_TRIGGER;
-  if (opts.indexTrigger && existsSync8(indexFile)) {
+  if (opts.indexTrigger && existsSync9(indexFile)) {
     throw new Error(`${indexRel} already exists - edit its entry's trigger in ${owner.indexRel} directly instead of passing --index-trigger`);
   }
-  if (!existsSync8(indexFile)) {
-    const parent = readFileSync8(owner.indexFile, "utf8").split(`
+  if (!existsSync9(indexFile)) {
+    const parent = readFileSync9(owner.indexFile, "utf8").split(`
 `);
     if (parent.some((l) => entryPath(l) === indexRel)) {
       throw new Error(`${owner.indexRel} lists ${indexRel}, but the file is missing - restore it or remove the entry first`);
     }
-    mkdirSync2(join8(root, dirRel), { recursive: true });
+    mkdirSync2(join9(root, dirRel), { recursive: true });
     writeFileSync2(indexFile, `# Decisions
 
 Use when: ${indexTrigger}
@@ -2045,14 +2102,14 @@ Why the code is built the way it is. Read a record only when your task matches i
     writeLines(owner.indexFile, parent);
     createdIndex = indexRel;
   }
-  const fileRel = `${dirRel}/${nextDecisionNumber(join8(root, dirRel))}-${slug}.md`;
-  writeFileSync2(join8(root, fileRel), `# ${title}
+  const fileRel = `${dirRel}/${nextDecisionNumber(join9(root, dirRel))}-${slug}.md`;
+  writeFileSync2(join9(root, fileRel), `# ${title}
 
 Use when: ${trigger}
 
 TODO: the context, what was decided, and why.
 `);
-  const lines = readFileSync8(indexFile, "utf8").split(`
+  const lines = readFileSync9(indexFile, "utf8").split(`
 `);
   const entryLine = `- \`${fileRel}\` - Use when: ${trigger}`;
   insertEntry(lines, entryLine);
@@ -2069,12 +2126,12 @@ function addTerm(root, rawTerm, rawDefinition, opts = {}) {
   const avoid = (opts.avoid ?? []).map((w) => w.trim()).filter(Boolean);
   const owner = owningIndex(root, opts.area);
   const glossaryRel = `${owner.dirRel}/${GLOSSARY_FILE}`;
-  const file = join8(root, glossaryRel);
+  const file = join9(root, glossaryRel);
   let created = false;
-  if (opts.trigger && existsSync8(file)) {
+  if (opts.trigger && existsSync9(file)) {
     throw new Error(`${glossaryRel} already exists - edit its entry's trigger in ${owner.indexRel} directly instead of passing --trigger`);
   }
-  if (!existsSync8(file)) {
+  if (!existsSync9(file)) {
     const trigger = cleanTrigger(opts.trigger) || (owner.area ? DEFAULT_GLOSSARY_TRIGGER.replace("a domain concept", `a ${owner.area} concept`) : DEFAULT_GLOSSARY_TRIGGER);
     writeFileSync2(file, `# Glossary
 
@@ -2082,7 +2139,7 @@ Use when: ${trigger}
 
 What this project's domain words mean. Each term says what it IS in one or two sentences; the words under _Avoid_ are synonyms not to use for it.
 `);
-    const parent = readFileSync8(owner.indexFile, "utf8").split(`
+    const parent = readFileSync9(owner.indexFile, "utf8").split(`
 `);
     if (!parent.some((l) => entryPath(l) === glossaryRel)) {
       insertEntry(parent, `- \`${glossaryRel}\` - Use when: ${trigger}`);
@@ -2090,7 +2147,7 @@ What this project's domain words mean. Each term says what it IS in one or two s
     }
     created = true;
   }
-  const text = readFileSync8(file, "utf8");
+  const text = readFileSync9(file, "utf8");
   const terms = parseGlossary(text);
   const key = term.toLowerCase();
   const existing = terms.find((t) => t.term.toLowerCase() === key);
@@ -2113,14 +2170,14 @@ ${entry}
 
 // src/verify.ts
 import { execFileSync as execFileSync3 } from "node:child_process";
-import { readFileSync as readFileSync9 } from "node:fs";
+import { readFileSync as readFileSync10 } from "node:fs";
 import { relative as relative5 } from "node:path";
 var ANCHOR = /verify:`?\s*`([^`]+)`([^`]{0,80})/g;
 var EMPTY = /\b(?:returns nothing|finds nothing|prints nothing|no hits|no matches?|is empty)\b/i;
 var ZERO = /^\s*(?:\(0\)|->\s*0\b|=\s*0\b|returns 0\b|prints 0\b)/i;
 var READ_ONLY = /^(?:git (?:grep|ls-files)|grep|ls|test|wc|sort|uniq|head|tail|cut)\b/;
 var UNSAFE = /[;&<>`]|\$\(|\$\{|\|\|/;
-var TIMEOUT_MS = 1e4;
+var TIMEOUT_MS2 = 1e4;
 function expectation(rest) {
   if (EMPTY.test(rest))
     return "empty";
@@ -2140,7 +2197,7 @@ function refuseReason(command) {
 function runVerifies(root, files, opts = {}) {
   const out = [];
   for (const file of files) {
-    const lines = readFileSync9(file, "utf8").split(`
+    const lines = readFileSync10(file, "utf8").split(`
 `);
     lines.forEach((text, i) => {
       for (const m of text.matchAll(ANCHOR)) {
@@ -2178,13 +2235,13 @@ function execute(root, command, expect) {
     stdout = execFileSync3("sh", ["-c", command], {
       cwd: root,
       encoding: "utf8",
-      timeout: TIMEOUT_MS,
+      timeout: TIMEOUT_MS2,
       stdio: ["ignore", "pipe", "pipe"]
     });
   } catch (err) {
     const e = err;
     if (e.signal)
-      return { outcome: "unchecked", detail: `timed out after ${TIMEOUT_MS / 1000}s` };
+      return { outcome: "unchecked", detail: `timed out after ${TIMEOUT_MS2 / 1000}s` };
     code = e.status ?? 2;
     stdout = e.stdout ?? "";
     stderr = e.stderr ?? "";
@@ -2240,11 +2297,14 @@ Commands:
   ledger pending <signature> <fix>   Record a source fix not yet landed (gather then marks the failure)
   ledger resolve <signature>         Mark it landed
   ledger list                        Pending source fixes
+  feedback <owner/repo> --title <t> --body-file <f>
+                         File a change request with the command in ~/.claude/soel-context/feedback.json
+                         [--dry-run] print the command instead of running it
 
 Options:
   --target <path>        Repo to operate on (default: the git toplevel of the cwd)
   --json                 Machine-readable output (ls, check, footguns, gather, ledger list)`;
-var VALUE_FLAGS = new Set(["--target", "--ignore", "--in", "--limit", "--session", "--file", "--avoid", "--trigger", "--slug", "--index-trigger"]);
+var VALUE_FLAGS = new Set(["--target", "--ignore", "--in", "--limit", "--session", "--file", "--avoid", "--trigger", "--slug", "--index-trigger", "--title", "--body-file"]);
 function parseArgs(argv) {
   const positionals = [];
   const flags = new Map;
@@ -2272,7 +2332,7 @@ var flag = (args, name) => args.flags.get(name)?.at(-1);
 var has = (args, name) => args.flags.has(name);
 var list = (args, name) => (args.flags.get(name) ?? []).flatMap((v) => v.split(",")).map((v) => v.trim()).filter(Boolean);
 function resolveRoot(target) {
-  const start = resolve3(target ?? process.cwd());
+  const start = resolve4(target ?? process.cwd());
   let root = start;
   try {
     root = execFileSync4("git", ["rev-parse", "--show-toplevel"], {
@@ -2281,7 +2341,7 @@ function resolveRoot(target) {
       stdio: ["ignore", "pipe", "ignore"]
     }).trim() || start;
   } catch {}
-  return existsSync9(root) ? realpathSync(root) : root;
+  return existsSync10(root) ? realpathSync(root) : root;
 }
 var plural2 = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function runLs(root, json) {
@@ -2507,6 +2567,22 @@ function runLedger(args, json) {
     throw new Error(`unknown ledger verb "${verb}" (pending | resolve | list)`);
   }
 }
+function runFeedbackCommand(args) {
+  const repo = args.positionals[1];
+  const title = flag(args, "--title")?.trim();
+  const bodyFile = flag(args, "--body-file");
+  if (!repo || !title || !bodyFile) {
+    throw new Error("usage: soel-context feedback <owner/repo> --title <title> --body-file <file> [--dry-run]");
+  }
+  const plan = planFeedback({ repo, title, bodyFile });
+  if (!plan.configured) {
+    console.log(`Not filed: ${plan.reason}. Record it with \`soel-context ledger pending\`.`);
+  } else if (has(args, "--dry-run")) {
+    console.log(`Would run: ${JSON.stringify(plan.argv)}`);
+  } else {
+    console.log(`Filed. ${runFeedback(plan.argv)}`);
+  }
+}
 function main(argv) {
   const args = parseArgs(argv);
   const cmd = args.positionals[0];
@@ -2519,6 +2595,8 @@ function main(argv) {
     return runGather(args, json);
   if (cmd === "ledger")
     return runLedger(args, json);
+  if (cmd === "feedback")
+    return runFeedbackCommand(args);
   const root = resolveRoot(flag(args, "--target"));
   switch (cmd) {
     case "ls":

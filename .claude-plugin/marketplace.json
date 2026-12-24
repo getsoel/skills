@@ -10,7 +10,7 @@
     {
       "name": "soel-context",
       "description": "Keep a repo's lazy-loaded CLAUDE.md + context/index.md knowledge anchored and honest - topic docs, a glossary and decision records: capture session learnings, refactor CLAUDE.md, audit documented footguns, with a bundled validator.",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "author": {
         "name": "getsoel"
       },

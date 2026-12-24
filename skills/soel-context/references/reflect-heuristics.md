@@ -31,7 +31,7 @@ IMPORTANT: A gotcha you can write down is usually one you could DELETE. Before d
 1. **Fix it at the source** - remove the sharp edge so the gotcha cannot recur. Bad default returned -> pass the right argument. Wrong-but-silent call -> make it fail loudly up front. First ask WHO OWNS the sharp edge - it is often not this repo:
    - **This repo's code or tooling** (a script, the repo CLI, `package.json`, a missing command that wraps a manual sequence) -> draft the diff.
    - **The user's own machine and agent config** (a shell option such as zsh `nonomatch`, a missing system package, an MCP server missing an output-dir flag or a pinned version, a broken local install) -> the user is right here and owns it: draft the exact change (config line, install command) and APPLY it with their per-item approval, backing up any file first. Keep the change in the scope it already lives in (a user-scoped MCP server stays user-scoped, e.g. Claude Code's `claude mcp add -s user`) and install through whatever owns the target (the system package manager for a managed interpreter). Then verify it took, from the agent's own shell - a fix that does not reach the agent's environment is not a fix.
-   - **Someone else's repo, tool, or system** (an internal CLI that prints banners into `--json` stdout, a helper that hangs on expired auth, a ticket workflow whose required field an automation rule could fill) -> a change request naming the owner, file or setting, and change. Record it as pending (§Pending source fixes).
+   - **Someone else's repo, tool, or system** (an internal CLI that prints banners into `--json` stdout, a helper that hangs on expired auth, a ticket workflow whose required field an automation rule could fill) -> a change request naming the owner, file or setting, and change. File or record it (§Filing a change request).
    A fixed source needs no doc and no one to remember it.
 
 **The ladder is ranked by durability, not by what you can apply alone.** Never pick rung 2 because rung 1 needs someone's approval or another owner's action: present the source fix FIRST, as the recommendation. A guard over a cause with a source fix is at best INTERIM - write it only while the fix is pending, and make it state or check its own removal condition: a preflight that goes silent once the fix lands (`python3 -c 'import yaml'` succeeds -> the row never fires), or a comment naming the pending fix it stands in for. A permanent guard over a fixable cause is the wrong rung.
@@ -40,11 +40,24 @@ IMPORTANT: A gotcha you can write down is usually one you could DELETE. Before d
 
 **Existing prose + recurrence = escalate.** If a candidate is already covered by a doc line that was loaded and correct, and the problem happened anyway, that doc has failed. Propose the next rung UP for it (a check or a source fix); never reword or restate the doc. A rule that sat in root `CLAUDE.md` and still recurred is the strongest evidence a rung-2 guard is needed.
 
-**Repetition gate.** Propose a rung 1-2 fix or a new doc line only when the same problem shows up in 2+ sessions: check the friction ledger (`soel-context gather` reports prior sightings of each failure signature when it has them), earlier handoffs, and the existing docs. A first sighting goes in the session handoff, not the instructions - one session is not a pattern, and fixes fitted to one session are the main way reflect bloats a repo.
+**Repetition gate.** Propose a rung 1-2 fix or a new doc line only when the same problem shows up in 2+ sessions: check the friction ledger (`soel-context gather` reports prior sightings of each failure signature when it has them), earlier handoffs, and the existing docs. A first sighting goes in the session handoff, not the instructions - one session is not a pattern, and fixes fitted to one session are the main way reflect bloats a repo. A change request to another repo is not gated: it adds nothing here, and its owner triages it.
 
 **Rung 2 outranks rung 3 only when the check is cheap AND quiet.** A guard earns its place if it is cheap to express and stays under a false-positive budget (Google's static-analysis rule: <=10% effective false positives at review, 0% at compile time; a noisy analyzer gets retired). A noisy `enforce:` is worse than none - it trains everyone to ignore it. Authoring is a real barrier too (in studies ~0% of non-experts could write an AST rule, ~25% with a DSL): when the only available guard is an expert-grade rule nobody will maintain, the honest rung is an anchored `verify:` note, not an aspirational check. Judge a guard by whether the defect class stops recurring (defects FIXED, not found) and keep it at the point of work (CI/validator), never a doc readers must consult.
 
 Most "add a gotcha" instincts are rung 3 grabbing the easiest tool - push up. A candidate that lands on rung 1 or 2 becomes a code/harness/config change, NOT a markdown edit: in this repo or on the user's own machine, draft the actual change for the user to approve with the rest of the batch; for anyone else's, a change request naming the owner, file, and change.
+
+## Filing a change request
+
+A change request goes to the repo that owns the fix. The user can set a command that files it (a tracker, an issue CLI) in `~/.claude/soel-context/feedback.json`:
+
+    soel-context feedback <owner/repo> --title "<title>" --body-file <file>
+
+- Write the body to a temporary file outside the repo. It must make sense without this session: what the user said, word for word; what the agent did; the versions involved (the skill's or library's); the repo or app it came from; the change asked for.
+- Title and body describe the owner's behavior ("the plan skips X"), not this app's feature.
+- Show the title and body in the confirm batch: the user is approving what leaves this repo. For a public destination, leave out anything private.
+- `--dry-run` shows the command without running it. Never write or edit the setting on your own.
+- "Not filed" (no setting, or the repo isn't in it) or a failed command: keep the draft, show it to the user, and record it pending. Don't file it another way.
+- Filed or not, record it pending under §Pending source fixes. A correction with no failed call has no signature: use a short description of the behavior, and put the ticket or issue the command printed in the fix text.
 
 ## Pending source fixes
 
