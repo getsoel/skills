@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { checkContext, corpusDocs, loadIndexTree } from "./check";
+import { planFeedback, runFeedback } from "./feedback";
 import { findFootguns } from "./footguns";
 import { formatDigest, gatherDigest } from "./gather";
 import { addPending, backfillLedger, ledgerPath, pendingFixes, recordFriction, resolvePending } from "./ledger";
@@ -41,13 +42,16 @@ Commands:
   ledger pending <signature> <fix>   Record a source fix not yet landed (gather then marks the failure)
   ledger resolve <signature>         Mark it landed
   ledger list                        Pending source fixes
+  feedback <owner/repo> --title <t> --body-file <f>
+                         File a change request with the command in ~/.claude/soel-context/feedback.json
+                         [--dry-run] print the command instead of running it
 
 Options:
   --target <path>        Repo to operate on (default: the git toplevel of the cwd)
   --json                 Machine-readable output (ls, check, footguns, gather, ledger list)`;
 
 // Flags that consume the next argument. Everything else starting with -- is a boolean.
-const VALUE_FLAGS = new Set(["--target", "--ignore", "--in", "--limit", "--session", "--file", "--avoid", "--trigger", "--slug", "--index-trigger"]);
+const VALUE_FLAGS = new Set(["--target", "--ignore", "--in", "--limit", "--session", "--file", "--avoid", "--trigger", "--slug", "--index-trigger", "--title", "--body-file"]);
 
 interface Args {
   positionals: string[];
@@ -317,6 +321,23 @@ function runLedger(args: Args, json: boolean): void {
   }
 }
 
+function runFeedbackCommand(args: Args): void {
+  const repo = args.positionals[1];
+  const title = flag(args, "--title")?.trim();
+  const bodyFile = flag(args, "--body-file");
+  if (!repo || !title || !bodyFile) {
+    throw new Error("usage: soel-context feedback <owner/repo> --title <title> --body-file <file> [--dry-run]");
+  }
+  const plan = planFeedback({ repo, title, bodyFile });
+  if (!plan.configured) {
+    console.log(`Not filed: ${plan.reason}. Record it with \`soel-context ledger pending\`.`);
+  } else if (has(args, "--dry-run")) {
+    console.log(`Would run: ${JSON.stringify(plan.argv)}`);
+  } else {
+    console.log(`Filed. ${runFeedback(plan.argv)}`);
+  }
+}
+
 export function main(argv: string[]): void {
   const args = parseArgs(argv);
   const cmd = args.positionals[0];
@@ -327,6 +348,7 @@ export function main(argv: string[]): void {
   }
   if (cmd === "gather") return runGather(args, json);
   if (cmd === "ledger") return runLedger(args, json);
+  if (cmd === "feedback") return runFeedbackCommand(args);
   const root = resolveRoot(flag(args, "--target"));
   switch (cmd) {
     case "ls":

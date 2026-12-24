@@ -4,7 +4,7 @@ Agent skills from getsoel. Every skill follows the [Agent Skills spec](https://a
 
 | Skill | What it does |
 | --- | --- |
-| [`soel-context`](skills/soel-context/SKILL.md) | Keeps a repo's lazy-loaded `CLAUDE.md` + `context/index.md` knowledge anchored and honest: topic docs, a glossary of domain terms and decision records. Captures session learnings, refactors a bloated `CLAUDE.md`, audits documented footguns, and validates the result with a bundled checker. |
+| [`soel-context`](skills/soel-context/SKILL.md) | Keeps a repo's lazy-loaded `CLAUDE.md` + `context/index.md` knowledge anchored and honest: topic docs, a glossary of domain terms and decision records. Captures session learnings, files feedback with the repo that owns the fix, refactors a bloated `CLAUDE.md`, audits documented footguns, and validates the result with a bundled checker. |
 | [`soel-explore`](skills/soel-explore/SKILL.md) | Thinks a change through before planning it. Reads the code first, then interviews you in rounds about the decisions only you can make, each with a recommended answer, and plays back a shared understanding, then offers to record the domain terms it settled. Changes no code. |
 | [`soel-plan`](skills/soel-plan/SKILL.md) | Turns an agreed change into a decision-complete implementation plan: small testable units with exact files, interfaces, tests and verification, checked against the requirements before anyone builds. Plans only. |
 | [`soel-no-comments`](skills/soel-no-comments/SKILL.md) | Strips comments from a change that the code should be saying instead, fixes the code each one covered for, turns "do not remove" warnings into checks, and moves deliberate design choices into decision records. A fresh reviewer hunts; the agent judges and fixes. Adapted from [pstack](https://github.com/cursor/plugins/tree/main/pstack)'s `no-comments`. |
@@ -66,6 +66,23 @@ node .claude/skills/soel-context/scripts/soel-context.mjs check --quiet
 | `decision "<title>" "<trigger>"` | Creates the next numbered decision record in `context/decisions/` and wires its entry (`--slug`, `--index-trigger`) |
 | `footguns` | Lists documented footguns, ranked |
 | `gather` | Digests the current Claude Code session transcript for `reflect`, marking failures seen in earlier sessions (`--backfill` seeds that ledger) |
+| `ledger pending\|resolve\|list` | Tracks fixes asked of other repos that haven't landed |
+| `feedback <owner/repo> --title <t> --body-file <f>` | Files a change request with your own command (`--dry-run` prints it) |
+
+### Filing feedback
+
+`reflect` can file feedback about another repo's skill or library straight into your tracker, after you approve it. Set the command in `~/.claude/soel-context/feedback.json`. It runs without a shell, with `{project}`, `{title}` and `{body_file}` filled in:
+
+```json
+{
+  "command": ["gh", "issue", "create", "--repo={project}", "--title={title}", "--body-file={body_file}"],
+  "projects": { "getsoel/skills": "getsoel/skills" }
+}
+```
+
+Pass the title as `--title={title}`, in one argument. As an argument of its own, a title starting with `-` can be read as an option.
+
+`projects` maps the repo that owns a fix to whatever your command calls it. Without a setting, `reflect` records the request as pending on your machine.
 
 Exclude foreign instruction files (vendored or legacy `CLAUDE.md`) by listing literal paths in a `.contextignore` at the repo root.
 
