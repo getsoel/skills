@@ -1,5 +1,9 @@
 import { describe, it, expect } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  claudeProjectsRoot,
   dedupe,
   digestLine,
   resolveTranscript,
@@ -239,6 +243,53 @@ describe("resolveTranscript", () => {
       expect(r.missing).toBe(false);
     } finally {
       if (prev !== undefined) process.env.CLAUDE_CODE_SESSION_ID = prev;
+    }
+  });
+});
+
+describe("CLAUDE_CONFIG_DIR", () => {
+  const VARS = ["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_SESSION_ID"] as const;
+
+  function withEnv(env: Partial<Record<(typeof VARS)[number], string>>, run: () => void) {
+    const prev = VARS.map((name) => [name, process.env[name]] as const);
+    const set = (name: string, value: string | undefined) => {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    };
+    for (const name of VARS) set(name, env[name]);
+    try {
+      run();
+    } finally {
+      for (const [name, value] of prev) set(name, value);
+    }
+  }
+
+  it("finds a session there, with and without CLAUDE_CODE_SESSION_ID", () => {
+    const config = mkdtempSync(join(tmpdir(), "claude-config-"));
+    const cwd = "/work/some.repo";
+    const dir = join(config, "projects", "-work-some-repo");
+    const transcript = join(dir, "abc-123.jsonl");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(transcript, userTurn("hello"));
+    const found = { transcript, sessionId: "abc-123", missing: false };
+    try {
+      withEnv({ CLAUDE_CONFIG_DIR: config }, () => {
+        expect(resolveTranscript({ cwd })).toEqual(found);
+      });
+      withEnv({ CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: "abc-123" }, () => {
+        expect(resolveTranscript({ cwd })).toEqual(found);
+        expect(resolveTranscript({ cwd: "/filed/elsewhere" })).toEqual(found);
+      });
+    } finally {
+      rmSync(config, { recursive: true, force: true });
+    }
+  });
+
+  it("falls back to ~/.claude when unset or empty", () => {
+    for (const env of [{}, { CLAUDE_CONFIG_DIR: "" }]) {
+      withEnv(env, () => {
+        expect(claudeProjectsRoot()).toBe(join(homedir(), ".claude", "projects"));
+      });
     }
   });
 });

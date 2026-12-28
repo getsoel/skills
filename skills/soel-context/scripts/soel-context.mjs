@@ -1370,7 +1370,7 @@ function encodeProjectPath(absPath) {
   return absPath.replace(/[^a-zA-Z0-9]/g, "-");
 }
 function claudeProjectsRoot() {
-  return join5(homedir(), ".claude", "projects");
+  return join5(process.env.CLAUDE_CONFIG_DIR || join5(homedir(), ".claude"), "projects");
 }
 function claudeProjectDir(absPath) {
   return join5(claudeProjectsRoot(), encodeProjectPath(absPath));
