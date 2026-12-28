@@ -25,7 +25,7 @@ import { join } from "node:path";
 
 /**
  * Encode an absolute working-directory path into Claude Code's
- * `~/.claude/projects/<encoded>/` directory name: every non-alphanumeric
+ * `projects/<encoded>/` directory name: every non-alphanumeric
  * character becomes `-`. Mirrors Claude Code exactly.
  */
 export function encodeProjectPath(absPath: string): string {
@@ -34,7 +34,7 @@ export function encodeProjectPath(absPath: string): string {
 
 /** Root of Claude Code's per-project transcript directories. */
 export function claudeProjectsRoot(): string {
-  return join(homedir(), ".claude", "projects");
+  return join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects");
 }
 
 /** Claude Code's transcript directory for a working directory. */

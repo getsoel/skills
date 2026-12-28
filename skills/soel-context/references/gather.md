@@ -67,4 +67,4 @@ User corrections are not signatured: their wording varies too much for a determi
 
 The digest is streamed and never stored. The only write is the ledger's signature lines.
 
-It reads Claude Code transcripts (`~/.claude/projects/`) only. In any other agent it reports no transcript, and reflect falls back to the live context and says the pass was degraded.
+It reads Claude Code transcripts (`$CLAUDE_CONFIG_DIR/projects/`, or `~/.claude/projects/` when that is unset or empty) only. In any other agent it reports no transcript, and reflect falls back to the live context and says the pass was degraded.
